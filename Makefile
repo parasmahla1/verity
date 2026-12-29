@@ -1,0 +1,50 @@
+COMPOSE ?= docker compose
+UV ?= uv
+PNPM ?= pnpm
+WEB = $(PNPM) --filter @verity/web
+BACKEND = $(UV) run --project backend --locked
+
+.PHONY: setup install dev down logs migrate worker-check smoke test lint format
+
+setup:
+	@test -f .env || cp .env.example .env
+
+install:
+	$(UV) sync --project backend --locked
+	$(PNPM) install --frozen-lockfile
+
+dev: setup
+	$(COMPOSE) up --build --wait --wait-timeout 180
+
+down:
+	$(COMPOSE) down
+
+logs:
+	$(COMPOSE) logs -f
+
+migrate:
+	$(COMPOSE) exec -T backend alembic upgrade head
+
+worker-check:
+	$(COMPOSE) exec -T backend python -m app.workers.diagnostic
+
+smoke:
+	$(MAKE) dev
+	$(MAKE) migrate
+	$(COMPOSE) exec -T backend python - < infrastructure/docker/smoke.py
+
+test:
+	$(BACKEND) pytest backend
+	$(WEB) typecheck
+	$(WEB) build
+
+lint:
+	$(BACKEND) ruff check backend infrastructure/docker/smoke.py
+	$(BACKEND) ruff format --check backend infrastructure/docker/smoke.py
+	$(WEB) lint
+	$(WEB) format:check
+
+format:
+	$(BACKEND) ruff check --fix backend infrastructure/docker/smoke.py
+	$(BACKEND) ruff format backend infrastructure/docker/smoke.py
+	$(WEB) format

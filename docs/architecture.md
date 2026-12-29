@@ -1,0 +1,53 @@
+# Verity architecture
+
+## Runtime boundaries
+
+```mermaid
+flowchart LR
+    Browser --> Web[Next.js]
+    Web --> API[FastAPI]
+    API --> DB[(PostgreSQL and pgvector)]
+    API --> S3[(S3-compatible storage)]
+    API --> Redis[(Redis)]
+    Redis <--> Worker[Celery worker]
+```
+
+| Component | Responsibility |
+| --- | --- |
+| Next.js | Render the user interface and call the API using a server-side JSON client with a bounded homepage health check. |
+| FastAPI | Own the HTTP contract, request correlation, error responses, settings, and infrastructure lifecycles. Organize product logic in application services as domains are introduced. |
+| Celery worker | Run background jobs using the same Python package as the API. The diagnostic task exercises dispatch, worker execution, and result retrieval. |
+| PostgreSQL | Own durable relational state, transactional changes, and future vector indexes. Apply schema changes via Alembic. |
+| Redis | Carry queued Celery tasks and diagnostic results in separate logical databases. Future caching can use a distinct configuration. |
+| S3-compatible storage | Hold future source files in private buckets. Local MinIO starts with an authenticated bucket initializer and private defaults. |
+
+The API and worker are two processes in one application boundary. The API translates HTTP requests into application operations. Services encapsulate business rules, and repositories will encapsulate persistence once domain models exist. The SQLAlchemy session dependency closes each session and leaves transaction ownership with the application operation.
+
+The liveness probe depends on the running API process. Readiness checks PostgreSQL, Redis, and authenticated access to the configured S3 bucket concurrently. Driver timeouts bound normal failures and a three-second response deadline caps waiting. Concurrent requests share pending probes to limit work during outages. The API logs structured request metadata and dependency error types, and returns coarse health states and correlation IDs to the client. Bucket privacy is enforced by local provisioning defaults and checked by the Compose smoke test.
+
+## Planned document ingestion
+
+1. Authorize the workspace operation and record document and version metadata in PostgreSQL.
+2. Store source bytes in a private object key scoped to that workspace and document version.
+3. Enqueue an ingestion job after the document record is durable.
+4. Validate and parse untrusted content in the worker, retaining page, section, and bounding-box information when available.
+5. Chunk by document structure, store positions and provenance, generate embeddings, and index the applicable text and vectors.
+6. Publish processing state only after the relevant writes succeed. Give each processing stage an idempotent identity so retries can resume without duplicating records.
+
+Tenant enforcement must cover API entry points, persistence queries, worker jobs, object access, and retrieval. Treat document content as untrusted data throughout parsing and model-facing steps.
+
+## Planned retrieval and grounding
+
+1. Resolve workspace permissions and narrow the query to the authorized collection and document versions.
+2. Run keyword and semantic retrieval over that scope, fuse the rankings using Reciprocal Rank Fusion, and rerank a bounded candidate set with a cross-encoder.
+3. Assemble evidence from passages with stable identifiers and locations. Preserve competing evidence during comparison.
+4. Generate claims tied to cited passages and verify claim-level support against that evidence. Abstain explicitly when evidence is insufficient.
+5. Return provenance that can drive PDF highlighting, and capture stage timings and retrieval diagnostics under an explicit telemetry policy.
+
+## Decisions and trade-offs
+
+- A shared Python application keeps configuration and domain rules in one place. The separate worker process allows background jobs and API traffic to use different concurrency limits.
+- SQLAlchemy and Alembic make schema changes explicit. pgvector colocates future relational filters and vector access, which simplifies consistency and tenant scoping. Workload measurements will guide index and scaling choices.
+- S3-compatible storage keeps source bytes separate from searchable metadata and supports local MinIO and hosted S3 through the same client interface.
+- The development topology uses one Redis instance and separate logical databases. Redis persistence is disabled locally, so a restart can discard queued tasks and results. Durability and access control requirements will determine production topology.
+- The local stack uses loopback ports and a pinned MinIO community source build. This increases first-build time and gives developers a reproducible local S3 implementation.

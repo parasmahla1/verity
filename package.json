@@ -1,0 +1,9 @@
+{
+  "name": "verity",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": "24.x",
+    "pnpm": "10.x"
+  }
+}

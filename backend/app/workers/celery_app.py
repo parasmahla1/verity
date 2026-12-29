@@ -1,0 +1,32 @@
+from celery import Celery
+
+from app.core.config import Settings
+
+
+def create_celery_app(settings: Settings) -> Celery:
+    app = Celery(
+        "verity",
+        broker=str(settings.celery_broker_url),
+        backend=str(settings.celery_result_backend) if settings.celery_result_backend else None,
+    )
+    app.conf.update(
+        accept_content=["json"],
+        task_serializer="json",
+        result_serializer="json",
+        task_ignore_result=True,
+        result_expires=300,
+        worker_concurrency=settings.celery_concurrency,
+        task_soft_time_limit=settings.celery_task_soft_time_limit,
+        task_time_limit=settings.celery_task_time_limit,
+        broker_connection_retry_on_startup=True,
+        broker_connection_timeout=3,
+        broker_transport_options={"socket_connect_timeout": 3, "socket_timeout": 3},
+        redis_socket_connect_timeout=3,
+        redis_socket_timeout=3,
+        redis_retry_on_timeout=False,
+    )
+    app.autodiscover_tasks(["app.workers"])
+    return app
+
+
+celery_app = create_celery_app(Settings())
