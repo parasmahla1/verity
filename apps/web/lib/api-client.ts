@@ -1,11 +1,7 @@
-import "server-only";
-
-import { getApiBaseUrl } from "@/lib/env";
-
-type JsonValue =
+export type JsonValue =
   null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };
 
-type JsonRequest = {
+export type JsonRequest = {
   body?: JsonValue;
   headers?: HeadersInit;
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -16,14 +12,16 @@ export class ApiHttpError extends Error {
   constructor(
     public readonly status: number,
     public readonly requestId: string | null,
+    public readonly code: string,
+    message: string,
   ) {
-    super(`Backend returned HTTP ${status}`);
+    super(message);
     this.name = "ApiHttpError";
   }
 }
 
-export async function requestJson<T>(
-  path: `/${string}`,
+export async function requestJsonAt<T>(
+  url: string,
   { body, headers: inputHeaders, method = "GET", signal }: JsonRequest = {},
 ): Promise<T> {
   const headers = new Headers(inputHeaders);
@@ -32,20 +30,29 @@ export async function requestJson<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+  const response = await fetch(url, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
     cache: "no-store",
+    redirect: "error",
   });
 
   if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const error = body?.error;
     throw new ApiHttpError(
       response.status,
       response.headers.get("X-Request-ID"),
+      typeof error?.code === "string" ? error.code : `http_${response.status}`,
+      typeof error?.message === "string"
+        ? error.message
+        : `Request failed (HTTP ${response.status}).`,
     );
   }
 
-  return (await response.json()) as T;
+  return response.status === 204
+    ? (undefined as T)
+    : ((await response.json()) as T);
 }

@@ -8,9 +8,12 @@ dependencies = [
     "boto3>=1.40,<2",
     "celery[redis]>=5.6,<6",
     "fastapi>=0.128,<1",
+    "httpx2>=2,<3",
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.11,<3",
     "pydantic-settings>=2.10,<3",
+    "email-validator>=2,<3",
+    "pyjwt[crypto]>=2.10,<3",
     "redis>=5.2,<7",
     "sqlalchemy>=2.0,<2.1",
     "uvicorn>=0.36,<1",
@@ -18,7 +21,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx2>=2,<3",
     "pytest>=9,<10",
     "ruff>=0.15,<1",
 ]
@@ -27,6 +29,7 @@ dev = [
 addopts = ["--strict-config", "--strict-markers"]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["integration: requires an isolated PostgreSQL test database"]
 
 [tool.ruff]
 target-version = "py312"

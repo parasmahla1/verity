@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 
 import { Card } from "@/components/ui/card";
-import { requestJson } from "@/lib/api-client";
+import { requestJson } from "@/lib/server-api";
+import { clerkConfigured } from "@/lib/clerk-config";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +60,19 @@ export default function Home() {
           V
         </span>
         Verity
+        <nav
+          aria-label="Account"
+          className="ml-auto flex items-center gap-4 text-sm"
+        >
+          {clerkConfigured() && (
+            <Link
+              className="underline-offset-4 hover:underline"
+              href="/dashboard"
+            >
+              Workspaces
+            </Link>
+          )}
+        </nav>
       </header>
       <main className="flex flex-1 flex-col justify-center py-20 sm:py-28">
         <h1 className="max-w-3xl font-serif text-5xl leading-tight tracking-tight text-balance sm:text-7xl">

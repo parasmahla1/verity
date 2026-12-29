@@ -6,6 +6,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from app.core.exceptions import ApplicationError
+
 logger = logging.getLogger(__name__)
 
 
@@ -14,13 +16,14 @@ def error_response(
     status_code: int,
     message: str,
     headers: dict[str, str] | None = None,
+    code: str | None = None,
 ) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         headers=headers,
         content={
             "error": {
-                "code": f"http_{status_code}",
+                "code": code or f"http_{status_code}",
                 "message": message,
                 "request_id": request.state.request_id,
             }
@@ -38,6 +41,11 @@ async def handle_http_error(request: Request, error: HTTPException) -> JSONRespo
 
 async def handle_validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
     return error_response(request, 422, "Request validation failed")
+
+
+async def handle_application_error(request: Request, error: ApplicationError) -> JSONResponse:
+    headers = {"WWW-Authenticate": "Bearer"} if error.status == 401 else None
+    return error_response(request, error.status, str(error), headers, code=error.code)
 
 
 def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:

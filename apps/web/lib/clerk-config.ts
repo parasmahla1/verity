@@ -1,0 +1,12 @@
+import "server-only";
+
+export function clerkConfigured() {
+  return Boolean(
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY &&
+    process.env.CLERK_SECRET_KEY,
+  );
+}
+
+export function webOrigin() {
+  return new URL(process.env.VERITY_APP_URL || "http://localhost:3000").origin;
+}

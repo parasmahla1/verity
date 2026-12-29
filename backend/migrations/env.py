@@ -1,23 +1,31 @@
 from alembic import context
+from sqlalchemy import Connection
 
 from app.core.config import Settings
 from app.db.session import create_database_engine
+from app.models.workspaces import Base
 
 
 def run_migrations() -> None:
     engine = create_database_engine(Settings())
     try:
         with engine.connect() as connection:
-            context.configure(connection=connection)
-            with context.begin_transaction():
-                context.run_migrations()
+            migrate(connection)
     finally:
         engine.dispose()
 
 
-if context.is_offline_mode():
-    context.configure(dialect_name="postgresql", literal_binds=True)
+def migrate(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=Base.metadata)
     with context.begin_transaction():
         context.run_migrations()
+
+
+if context.is_offline_mode():
+    context.configure(dialect_name="postgresql", literal_binds=True, target_metadata=Base.metadata)
+    with context.begin_transaction():
+        context.run_migrations()
+elif connection := context.config.attributes.get("connection"):
+    migrate(connection)
 else:
     run_migrations()

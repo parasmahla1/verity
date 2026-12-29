@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     app_name: str = Field(default="Verity", min_length=1)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     cors_allowed_origins: list[AnyHttpUrl] = Field(default_factory=list)
+    verity_app_url: AnyHttpUrl = AnyHttpUrl("http://localhost:3000")
+    clerk_issuer: AnyHttpUrl | None = None
+    clerk_secret_key: SecretStr | None = None
+    clerk_authorized_parties: list[AnyHttpUrl] = Field(default_factory=list)
+    clerk_audience: str | None = None
+    invitation_expiration_days: int = Field(default=7, ge=1, le=30)
 
     database_url: PostgresDsn
     database_pool_size: int = Field(default=5, ge=1)
@@ -53,7 +59,7 @@ class Settings(BaseSettings):
             raise ValueError("Use a single-host postgresql+psycopg URL")
         return value
 
-    @field_validator("cors_allowed_origins")
+    @field_validator("cors_allowed_origins", "clerk_authorized_parties")
     @classmethod
     def validate_origins(cls, origins: list[AnyHttpUrl]) -> list[AnyHttpUrl]:
         for origin in origins:
@@ -64,11 +70,24 @@ class Settings(BaseSettings):
                 or origin.username is not None
                 or origin.password is not None
             ):
-                raise ValueError("CORS entries must be HTTP origins")
+                raise ValueError("Entries must be HTTP origins")
         return origins
 
     @model_validator(mode="after")
     def validate_related_settings(self) -> Self:
+        self.validate_origins([self.verity_app_url])
+        if self.clerk_issuer:
+            self.validate_origins([self.clerk_issuer])
+            if self.clerk_issuer.scheme != "https":
+                raise ValueError("The Clerk issuer must use HTTPS")
+        if bool(self.clerk_issuer) != bool(self.clerk_secret_key):
+            raise ValueError("Configure both the Clerk issuer and the Clerk secret key")
+        if (
+            self.app_env == "production"
+            and self.clerk_issuer
+            and self.verity_app_url.scheme != "https"
+        ):
+            raise ValueError("The authenticated production web origin must use HTTPS")
         if bool(self.s3_access_key_id) != bool(self.s3_secret_access_key):
             raise ValueError("Provide both S3 credential settings or omit both")
         if self.celery_task_soft_time_limit >= self.celery_task_time_limit:

@@ -43,7 +43,7 @@ def test_application_metadata_and_openapi(app: FastAPI) -> None:
         assert response.status_code == 200
         spec = response.json()
         assert spec["info"]["title"] == "Verity"
-        assert set(spec["paths"]) == {"/api/v1/health/live", "/api/v1/health/ready"}
+        assert {"/api/v1/health/live", "/api/v1/health/ready", "/api/v1/me"} <= set(spec["paths"])
         assert "503" in spec["paths"]["/api/v1/health/ready"]["get"]["responses"]
 
 

@@ -35,6 +35,7 @@ smoke:
 
 test:
 	$(BACKEND) pytest backend
+	$(WEB) test
 	$(WEB) typecheck
 	$(WEB) build
 

@@ -9,21 +9,27 @@ flowchart LR
     API --> DB[(PostgreSQL and pgvector)]
     API --> S3[(S3-compatible storage)]
     API --> Redis[(Redis)]
+    Web --> Clerk[Clerk]
+    API --> Clerk
     Redis <--> Worker[Celery worker]
 ```
 
 | Component | Responsibility |
 | --- | --- |
-| Next.js | Render the user interface and call the API using a server-side JSON client with a bounded homepage health check. |
+| Next.js | Render the interface, manage Clerk sessions, and forward bearer tokens to FastAPI from same-origin server routes. |
 | FastAPI | Own the HTTP contract, request correlation, error responses, settings, and infrastructure lifecycles. Organize product logic in application services as domains are introduced. |
 | Celery worker | Run background jobs using the same Python package as the API. The diagnostic task exercises dispatch, worker execution, and result retrieval. |
-| PostgreSQL | Own durable relational state, transactional changes, and future vector indexes. Apply schema changes via Alembic. |
+| PostgreSQL | Own user, workspace, membership, and invitation state, plus future vector indexes. Apply schema changes via Alembic. |
 | Redis | Carry queued Celery tasks and diagnostic results in separate logical databases. Future caching can use a distinct configuration. |
 | S3-compatible storage | Hold future source files in private buckets. Local MinIO starts with an authenticated bucket initializer and private defaults. |
 
 The API and worker are two processes in one application boundary. The API translates HTTP requests into application operations. Services encapsulate business rules, and repositories will encapsulate persistence once domain models exist. The SQLAlchemy session dependency closes each session and leaves transaction ownership with the application operation.
 
 The liveness probe depends on the running API process. Readiness checks PostgreSQL, Redis, and authenticated access to the configured S3 bucket concurrently. Driver timeouts bound normal failures and a three-second response deadline caps waiting. Concurrent requests share pending probes to limit work during outages. The API logs structured request metadata and dependency error types, and returns coarse health states and correlation IDs to the client. Bucket privacy is enforced by local provisioning defaults and checked by the Compose smoke test.
+
+## Identity and tenant isolation
+
+Clerk manages authentication and verified email identities. FastAPI validates Clerk sessions and provisions users with application UUIDs. Workspace IDs identify tenants. The API gets the effective role from PostgreSQL membership and scopes member and invitation lookups to that workspace. PostgreSQL constraints protect uniqueness and valid roles, and workspace row locks serialize changes to ownership and membership. [Authorization details and API endpoints](authorization.md)
 
 ## Planned document ingestion
 
