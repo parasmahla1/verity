@@ -64,11 +64,7 @@ def update(
 
 @router.delete("/workspaces/{workspace_id}", status_code=204)
 def delete(workspace_id: UUID, db: DatabaseSession, user: CurrentUser) -> Response:
-    with db.begin():
-        access = workspaces.require_access(
-            db, workspace_id, user, Permission.WORKSPACE_DELETE, write=True
-        )
-        db.delete(access.workspace)
+    workspaces.delete_workspace(db, workspace_id, user)
     return Response(status_code=204)
 
 

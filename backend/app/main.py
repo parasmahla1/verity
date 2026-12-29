@@ -6,6 +6,7 @@ from time import perf_counter
 from uuid import UUID, uuid4
 
 import httpx2
+from anyio import CapacityLimiter
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from starlette.exceptions import HTTPException
 
+from app.api.documents import router as documents_router
 from app.api.errors import (
     handle_application_error,
     handle_http_error,
@@ -52,6 +54,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         storage = S3Storage(settings)
         client = httpx2.Client(timeout=2.0, follow_redirects=False, trust_env=False)
         app.state.identity = ClerkIdentity(settings, client)
+        app.state.storage = storage
+        app.state.document_uploads = CapacityLimiter(settings.document_upload_concurrency)
         app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
         app.state.readiness = Readiness(
             {
@@ -78,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(workspace_router, prefix="/api/v1")
+    app.include_router(documents_router, prefix="/api/v1")
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.add_exception_handler(ApplicationError, handle_application_error)
@@ -103,7 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[str(origin).rstrip("/") for origin in settings.cors_allowed_origins],
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "HEAD", "POST", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=["X-Request-ID"],
     )

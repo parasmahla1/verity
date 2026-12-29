@@ -14,10 +14,38 @@ export class ApiHttpError extends Error {
     public readonly requestId: string | null,
     public readonly code: string,
     message: string,
+    public readonly details?: { document_id?: string },
   ) {
     super(message);
     this.name = "ApiHttpError";
   }
+}
+
+export function apiError(
+  status: number,
+  requestId: string | null,
+  payload: unknown,
+) {
+  const error = (
+    payload as {
+      error?: {
+        code?: unknown;
+        message?: unknown;
+        details?: { document_id?: unknown };
+      };
+    } | null
+  )?.error;
+  return new ApiHttpError(
+    status,
+    requestId,
+    typeof error?.code === "string" ? error.code : `http_${status}`,
+    typeof error?.message === "string"
+      ? error.message
+      : `Request failed (HTTP ${status}).`,
+    typeof error?.details?.document_id === "string"
+      ? { document_id: error.details.document_id }
+      : undefined,
+  );
 }
 
 export async function requestJsonAt<T>(
@@ -40,15 +68,10 @@ export async function requestJsonAt<T>(
   });
 
   if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    const error = body?.error;
-    throw new ApiHttpError(
+    throw apiError(
       response.status,
       response.headers.get("X-Request-ID"),
-      typeof error?.code === "string" ? error.code : `http_${response.status}`,
-      typeof error?.message === "string"
-        ? error.message
-        : `Request failed (HTTP ${response.status}).`,
+      await response.json().catch(() => null),
     );
   }
 

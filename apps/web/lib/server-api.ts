@@ -18,6 +18,14 @@ export async function authenticatedJson<T>(
   path: `/${string}`,
   options?: JsonRequest,
 ) {
+  return requestJson<T>(path, {
+    ...options,
+    headers: await authorizationHeaders(options?.headers),
+    signal: AbortSignal.timeout(10000),
+  });
+}
+
+async function authorizationHeaders(inputHeaders?: HeadersInit) {
   const token = clerkConfigured() ? await (await auth()).getToken() : null;
 
   if (!token) {
@@ -28,11 +36,21 @@ export async function authenticatedJson<T>(
       "Sign in to continue.",
     );
   }
-  const headers = new Headers(options?.headers);
+  const headers = new Headers(inputHeaders);
   headers.set("Authorization", `Bearer ${token}`);
-  return requestJson<T>(path, {
-    ...options,
-    headers,
-    signal: AbortSignal.timeout(10000),
+  return headers;
+}
+
+export async function authenticatedDownload(
+  path: `/${string}`,
+  method: "GET" | "HEAD",
+  signal: AbortSignal,
+) {
+  return fetch(`${getApiBaseUrl()}${path}`, {
+    method,
+    signal,
+    headers: await authorizationHeaders(),
+    cache: "no-store",
+    redirect: "error",
   });
 }

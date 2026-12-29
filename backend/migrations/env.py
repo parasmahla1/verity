@@ -3,7 +3,9 @@ from sqlalchemy import Connection
 
 from app.core.config import Settings
 from app.db.session import create_database_engine
-from app.models.workspaces import Base
+from app.models.documents import Document
+
+metadata = Document.metadata
 
 
 def run_migrations() -> None:
@@ -16,13 +18,13 @@ def run_migrations() -> None:
 
 
 def migrate(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=Base.metadata)
+    context.configure(connection=connection, target_metadata=metadata)
     with context.begin_transaction():
         context.run_migrations()
 
 
 if context.is_offline_mode():
-    context.configure(dialect_name="postgresql", literal_binds=True, target_metadata=Base.metadata)
+    context.configure(dialect_name="postgresql", literal_binds=True, target_metadata=metadata)
     with context.begin_transaction():
         context.run_migrations()
 elif connection := context.config.attributes.get("connection"):

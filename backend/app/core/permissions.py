@@ -12,11 +12,24 @@ class Permission(StrEnum):
     MEMBERS_UPDATE = "members:update"
     MEMBERS_REMOVE = "members:remove"
     INVITATIONS_REVOKE = "invitations:revoke"
+    DOCUMENTS_READ = "documents:read"
+    DOCUMENTS_UPLOAD = "documents:upload"
+    DOCUMENTS_UPDATE = "documents:update"
+    DOCUMENTS_DELETE = "documents:delete"
+    DOCUMENTS_DOWNLOAD = "documents:download"
 
 
-_READ = frozenset({Permission.WORKSPACE_READ, Permission.MEMBERS_READ})
+_READ = frozenset(
+    {
+        Permission.WORKSPACE_READ,
+        Permission.MEMBERS_READ,
+        Permission.DOCUMENTS_READ,
+        Permission.DOCUMENTS_DOWNLOAD,
+    }
+)
 PERMISSIONS = {
     Role.OWNER: frozenset(Permission),
-    Role.EDITOR: _READ,
+    Role.EDITOR: _READ
+    | {Permission.DOCUMENTS_UPLOAD, Permission.DOCUMENTS_UPDATE, Permission.DOCUMENTS_DELETE},
     Role.VIEWER: _READ,
 }

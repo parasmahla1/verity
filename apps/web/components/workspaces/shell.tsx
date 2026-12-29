@@ -118,6 +118,9 @@ function WorkspaceNavigation({ user }: { user: string }) {
               <Link href={path} className="hover:underline">
                 Overview
               </Link>
+              <Link href={`${path}/documents`} className="hover:underline">
+                Documents
+              </Link>
               <Link href={`${path}/members`} className="hover:underline">
                 Members
               </Link>

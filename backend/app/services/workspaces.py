@@ -7,6 +7,7 @@ from app.core.exceptions import ApplicationError
 from app.core.permissions import PERMISSIONS, Permission
 from app.models.workspaces import Role, User, Workspace, WorkspaceMember
 from app.repositories import workspaces as repo
+from app.repositories.documents import has_documents
 from app.schemas.workspaces import MemberView, Profile, WorkspaceCreate, WorkspaceView
 
 
@@ -71,3 +72,16 @@ def require_member(
     if pair is None:
         raise ApplicationError(404, "member_not_found", "Workspace member not found.")
     return pair
+
+
+def delete_workspace(db: Session, workspace_id: UUID, user: User) -> None:
+    with db.begin():
+        access = require_access(db, workspace_id, user, Permission.WORKSPACE_DELETE, write=True)
+        if has_documents(db, workspace_id):
+            raise ApplicationError(
+                409,
+                "workspace_has_documents",
+                "Remove all documents and resolve outstanding storage operations "
+                "before deleting this workspace.",
+            )
+        db.delete(access.workspace)

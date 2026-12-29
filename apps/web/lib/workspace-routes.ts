@@ -1,15 +1,17 @@
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const workspace = `workspaces/${UUID}`;
+const document = `${workspace}/documents/${UUID}`;
 
 const routes = {
   GET: new RegExp(
-    `^(me|workspaces|${workspace}(?:/members|/invitations)?)$`,
+    `^(me|workspaces|${workspace}(?:/members|/invitations|/documents)?|${document}(?:/download)?)$`,
     "i",
   ),
   POST: new RegExp(`^(workspaces|${workspace}/(?:leave|invitations))$`, "i"),
-  PATCH: new RegExp(`^${workspace}(?:/members/${UUID})?$`, "i"),
+  HEAD: new RegExp(`^${document}/download$`, "i"),
+  PATCH: new RegExp(`^(${workspace}(?:/members/${UUID})?|${document})$`, "i"),
   DELETE: new RegExp(
-    `^${workspace}(?:/(?:members|invitations)/${UUID})?$`,
+    `^(${workspace}(?:/(?:members|invitations)/${UUID})?|${document})$`,
     "i",
   ),
 };

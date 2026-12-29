@@ -19,9 +19,9 @@ flowchart LR
 | Next.js | Render the interface, manage Clerk sessions, and forward bearer tokens to FastAPI from same-origin server routes. |
 | FastAPI | Own the HTTP contract, request correlation, error responses, settings, and infrastructure lifecycles. Organize product logic in application services as domains are introduced. |
 | Celery worker | Run background jobs using the same Python package as the API. The diagnostic task exercises dispatch, worker execution, and result retrieval. |
-| PostgreSQL | Own user, workspace, membership, and invitation state, plus future vector indexes. Apply schema changes via Alembic. |
+| PostgreSQL | Own user, workspace, membership, invitation, and document state, plus future vector indexes. Apply schema changes via Alembic. |
 | Redis | Carry queued Celery tasks and diagnostic results in separate logical databases. Future caching can use a distinct configuration. |
-| S3-compatible storage | Hold future source files in private buckets. Local MinIO starts with an authenticated bucket initializer and private defaults. |
+| S3-compatible storage | Hold original PDFs in private buckets. Local MinIO starts with an authenticated bucket initializer and private defaults. |
 
 The API and worker are two processes in one application boundary. The API translates HTTP requests into application operations. Services encapsulate business rules, and repositories will encapsulate persistence once domain models exist. The SQLAlchemy session dependency closes each session and leaves transaction ownership with the application operation.
 
@@ -30,6 +30,10 @@ The liveness probe depends on the running API process. Readiness checks PostgreS
 ## Identity and tenant isolation
 
 Clerk manages authentication and verified email identities. FastAPI validates Clerk sessions and provisions users with application UUIDs. Workspace IDs identify tenants. The API gets the effective role from PostgreSQL membership and scopes member and invitation lookups to that workspace. PostgreSQL constraints protect uniqueness and valid roles, and workspace row locks serialize changes to ownership and membership. [Authorization details and API endpoints](authorization.md)
+
+## Documents and private storage
+
+The document library stores original PDFs under server-generated workspace and document keys. A durable PostgreSQL reservation and a per-content advisory lock coordinate each upload or deletion. Database transactions end before storage I/O. Uploaded files become downloadable after S3 metadata verification and database finalization. Interrupted operations remain visible until retried or reconciled, and pending document records block workspace deletion. [Document management and recovery](documents.md)
 
 ## Planned document ingestion
 

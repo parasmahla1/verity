@@ -48,6 +48,6 @@ def database(postgres):
     url, engine = postgres
     with engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE workspace_invitations, workspace_members, workspaces, users")
+            text("TRUNCATE documents, workspace_invitations, workspace_members, workspaces, users")
         )
     return url, engine

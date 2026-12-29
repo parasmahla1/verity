@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
+  apiError,
   ApiHttpError,
   type JsonRequest,
   type JsonValue,
 } from "@/lib/api-client";
 import { webOrigin } from "@/lib/clerk-config";
-import { authenticatedJson } from "@/lib/server-api";
+import { authenticatedDownload, authenticatedJson } from "@/lib/server-api";
 import { isWorkspaceRoute } from "@/lib/workspace-routes";
 
 const cacheHeaders = { "Cache-Control": "private, no-store" };
@@ -31,33 +32,48 @@ async function route(
   const method = request.method;
   if (!isWorkspaceRoute(method, path))
     return error(404, "not_found", "Resource not found.");
-  if (method !== "GET" && request.headers.get("origin") !== webOrigin()) {
+  if (
+    method !== "GET" &&
+    method !== "HEAD" &&
+    request.headers.get("origin") !== webOrigin()
+  ) {
     return error(403, "origin_denied", "This request must come from Verity.");
   }
 
-  const options: JsonRequest = { method };
-  if (
-    method === "PATCH" ||
-    (method === "POST" && !resource.endsWith("/leave"))
-  ) {
-    try {
-      options.body = (await request.json()) as JsonValue;
-    } catch {
-      return error(422, "invalid_json", "A valid JSON request is required.");
-    }
-  }
-
   try {
-    const data = await authenticatedJson<JsonValue | undefined>(
-      `/api/v1/${resource}`,
-      options,
-    );
-    return data === undefined
-      ? new NextResponse(null, { status: 204, headers: cacheHeaders })
-      : NextResponse.json(data, {
-          status: method === "POST" ? 201 : 200,
-          headers: cacheHeaders,
-        });
+    if (
+      method === "HEAD" ||
+      (method === "GET" && resource.endsWith("/download"))
+    ) {
+      const upstream = await authenticatedDownload(
+        `/api/v1/${resource}`,
+        method,
+        request.signal,
+      );
+      if (!upstream.ok) {
+        throw apiError(
+          upstream.status,
+          upstream.headers.get("X-Request-ID"),
+          await upstream.json().catch(() => null),
+        );
+      }
+      const headers = new Headers(cacheHeaders);
+      for (const name of [
+        "content-type",
+        "content-disposition",
+        "content-length",
+        "x-content-type-options",
+        "x-request-id",
+      ]) {
+        const value = upstream.headers.get(name);
+        if (value !== null) headers.set(name, value);
+      }
+      return new NextResponse(upstream.body, {
+        status: upstream.status,
+        headers,
+      });
+    }
+    return await jsonRoute(request, method, resource);
   } catch (reason) {
     if (reason instanceof ApiHttpError) {
       return error(
@@ -75,4 +91,46 @@ async function route(
   }
 }
 
-export { route as GET, route as POST, route as PATCH, route as DELETE };
+async function jsonRoute(
+  request: NextRequest,
+  method: JsonRequest["method"],
+  resource: string,
+) {
+  const options: JsonRequest = { method };
+  if (
+    method === "PATCH" ||
+    (method === "POST" && !resource.endsWith("/leave"))
+  ) {
+    try {
+      options.body = (await request.json()) as JsonValue;
+    } catch {
+      return error(422, "invalid_json", "A valid JSON request is required.");
+    }
+  }
+
+  const query = new URLSearchParams();
+  if (method === "GET" && resource.endsWith("/documents")) {
+    for (const name of ["page", "page_size", "q", "storage_status"]) {
+      const value = request.nextUrl.searchParams.get(name);
+      if (value !== null) query.set(name, value);
+    }
+  }
+  const data = await authenticatedJson<JsonValue | undefined>(
+    `/api/v1/${resource}${query.size ? `?${query}` : ""}`,
+    options,
+  );
+  return data === undefined
+    ? new NextResponse(null, { status: 204, headers: cacheHeaders })
+    : NextResponse.json(data, {
+        status: method === "POST" ? 201 : 200,
+        headers: cacheHeaders,
+      });
+}
+
+export {
+  route as GET,
+  route as HEAD,
+  route as POST,
+  route as PATCH,
+  route as DELETE,
+};

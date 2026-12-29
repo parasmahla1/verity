@@ -19,10 +19,12 @@ Ordinary workspace requests verify signed sessions locally. A previously issued 
 | Create, list, or revoke invitations | Yes |  |  |
 | Change or remove non-owner members | Yes |  |  |
 | Leave workspace |  | Yes | Yes |
+| List, inspect, and download workspace documents | Yes | Yes | Yes |
+| Upload, rename, and remove workspace documents | Yes | Yes |  |
 
 The API resolves membership before access and gets roles from the database. Missing or inaccessible resources return HTTP 404. Workspace members without an operation's permission receive HTTP 403. Queries for members and invitations include the authorized workspace ID. Client-side role checks control UI visibility.
 
-Revision `0002_workspaces` adds `users`, `workspaces`, `workspace_members`, and `workspace_invitations`. It follows the existing pgvector migration. A partial unique index permits one owner membership per workspace. Workspace creation inserts that membership in the same transaction. Owner demotion, removal, and leave are rejected. Workspace row locks serialize edits, deletions, and acceptance with membership changes. Deleting a workspace removes its membership and invitation rows through foreign keys and preserves users.
+Revision `0002_workspaces` adds `users`, `workspaces`, `workspace_members`, and `workspace_invitations`. It follows the existing pgvector migration. A partial unique index permits one owner membership per workspace. Workspace creation inserts that membership in the same transaction. Owner demotion, removal, and leave are rejected. Workspace row locks serialize edits, deletions, and acceptance with membership changes. Workspace deletion requires an empty document library. It then removes membership and invitation rows through foreign keys and preserves users. [Document permissions and storage behavior](documents.md)
 
 The current isolation layer is application authorization backed by database constraints. PostgreSQL row-level security remains a possible defense-in-depth layer for future tenant-owned resources. Workspace ownership transfer and lifecycle cleanup for future documents and stored objects require separate designs.
 

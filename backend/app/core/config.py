@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     s3_access_key_id: SecretStr | None = None
     s3_secret_access_key: SecretStr | None = None
     s3_bucket: str = Field(min_length=3, max_length=63, pattern=r"^[a-z0-9][a-z0-9-]+[a-z0-9]$")
+    max_document_size_bytes: int = Field(default=25 * 1024 * 1024, ge=64, le=100 * 1024 * 1024)
+    document_upload_chunk_size: int = Field(default=64 * 1024, ge=4096, le=1024 * 1024)
+    document_upload_concurrency: int = Field(default=3, ge=1, le=16)
+    storage_operation_timeout: float = Field(default=10, gt=0, le=120)
+    document_recovery_min_age_seconds: int = Field(default=300, ge=1, le=86400)
 
     @field_validator("database_url")
     @classmethod

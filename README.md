@@ -11,7 +11,7 @@ A fluent answer can still omit conflicting evidence or cite a passage that fails
 | Available now | Planned |
 | --- | --- |
 | Clerk sign-in and authenticated workspaces with owner, editor, and viewer roles | Tenant-scoped document management and research |
-| Next.js homepage with a live FastAPI connectivity indicator | PDF evidence highlighting |
+| Workspace PDF library with private storage, scoped deduplication, and downloads | PDF parsing and evidence highlighting |
 | Versioned API, OpenAPI docs, request IDs, and dependency readiness checks | Asynchronous ingestion, structure-aware chunking, and embeddings |
 | PostgreSQL with a pgvector migration, Redis, and a private MinIO bucket | Hybrid retrieval, Reciprocal Rank Fusion, and cross-encoder reranking |
 | Celery diagnostic task, backend tests, frontend validation, and CI | Cross-document comparison, claim-level grounding, precise citations, PDF highlighting, and abstention |
@@ -75,6 +75,10 @@ When connecting the backend to AWS S3, provide the region and bucket and omit th
 4. Run `make dev` and `make migrate`, then open `/sign-up` or `/sign-in`. After authentication, the dashboard lets you create or switch workspaces.
 
 For standalone Next.js development, also put the Clerk publishable and secret keys and `VERITY_APP_URL` in ignored `apps/web/.env.local` or the web server process environment. The native API uses root `.env`. Keep the secret key in server configuration. Public health endpoints and the landing page are available when Clerk is unconfigured. [Clerk Next.js setup](https://clerk.com/docs/nextjs/getting-started/quickstart) · [Verity authorization and API reference](docs/authorization.md)
+
+## Manage PDFs
+
+After signing in, open a workspace's **Documents** page. Owners and editors can upload, rename, or delete PDFs. Viewers can browse and download them. PDFs remain unindexed, and workspaces must be cleared of document records before deletion. The default upload limit is 25 MiB. [Document API, storage lifecycle, and recovery commands](docs/documents.md)
 
 ## Run the applications independently
 

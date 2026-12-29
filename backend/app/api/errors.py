@@ -17,17 +17,19 @@ def error_response(
     message: str,
     headers: dict[str, str] | None = None,
     code: str | None = None,
+    details: dict[str, str] | None = None,
 ) -> JSONResponse:
+    error: dict[str, str | dict[str, str]] = {
+        "code": code or f"http_{status_code}",
+        "message": message,
+        "request_id": request.state.request_id,
+    }
+    if details is not None:
+        error["details"] = details
     return JSONResponse(
         status_code=status_code,
         headers=headers,
-        content={
-            "error": {
-                "code": code or f"http_{status_code}",
-                "message": message,
-                "request_id": request.state.request_id,
-            }
-        },
+        content={"error": error},
     )
 
 
@@ -45,7 +47,9 @@ async def handle_validation_error(request: Request, error: RequestValidationErro
 
 async def handle_application_error(request: Request, error: ApplicationError) -> JSONResponse:
     headers = {"WWW-Authenticate": "Bearer"} if error.status == 401 else None
-    return error_response(request, error.status, str(error), headers, code=error.code)
+    return error_response(
+        request, error.status, str(error), headers, code=error.code, details=error.details
+    )
 
 
 def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:

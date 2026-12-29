@@ -2,6 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, type FormEvent, type ReactNode } from "react";
 
@@ -53,9 +54,12 @@ export function WorkspaceOverview({ id }: { id: string }) {
           )}
           <section className="mt-10 border-t pt-6">
             <h2 className="text-lg font-semibold">Documents</h2>
-            <p className="mt-2 text-muted-foreground">
-              No documents have been added yet.
-            </p>
+            <Link
+              className="mt-2 inline-block text-primary underline"
+              href={`/workspaces/${workspace.id}/documents`}
+            >
+              Open document library
+            </Link>
           </section>
         </>
       )}
@@ -135,7 +139,9 @@ function SettingsForm({
       <section className="mt-10 space-y-4 border-t pt-6">
         <h2 className="text-lg font-semibold">Delete workspace</h2>
         <p className="text-sm text-muted-foreground">
-          Deleting this workspace removes its memberships and invitations.
+          Remove all documents and resolve outstanding storage operations before
+          deleting this workspace. Deletion removes its memberships and
+          invitations.
         </p>
         <Button
           className="text-red-900"

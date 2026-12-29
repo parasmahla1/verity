@@ -1,0 +1,275 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import { DocumentLibrary } from "@/components/documents/library";
+import { ApiHttpError } from "@/lib/api-client";
+import { type Document, type StorageStatus } from "@/lib/documents";
+import { type Role } from "@/lib/workspaces";
+
+const { workspaceApi, uploadPdf, auth } = vi.hoisted(() => ({
+  workspaceApi: vi.fn(),
+  uploadPdf: vi.fn(),
+  auth: { userId: "user-alice", getToken: async () => "test-token" },
+}));
+
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => auth }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock("@/lib/workspaces", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/workspaces")>()),
+  workspaceApi,
+}));
+vi.mock("@/lib/documents", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents")>()),
+  uploadPdf,
+}));
+
+const one = "91e7951f-3ba8-447b-8c57-fc08d8150296";
+const two = "e9f7d75c-5b80-4d76-8fc9-78cbd99b7361";
+const attrs = {
+  apiOrigin: "http://localhost:8000",
+  maxSize: 1024,
+  concurrency: 2,
+};
+
+function pdf(name: string, storage: StorageStatus = "uploaded"): Document {
+  return {
+    id: one,
+    name,
+    original_filename: "Report.pdf",
+    content_type: "application/pdf",
+    size_bytes: 128,
+    storage_status: storage,
+    ingestion_status: "not_started",
+    failure_code: null,
+    created_at: "2026-12-29T12:00:00Z",
+    updated_at: "2026-12-29T12:00:00Z",
+    uploaded_at: "2026-12-29T12:00:00Z",
+  };
+}
+
+function respond(role: Role, docs: Document[]) {
+  workspaceApi.mockImplementation(async (path: string) => {
+    if (path.includes("/documents?"))
+      return { items: docs, page: 1, page_size: 20, has_more: false };
+    return { id: path.split("/")[2], name: "Workspace", role };
+  });
+}
+
+function open(workspaceId = one) {
+  const cache = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const view = render(
+    <QueryClientProvider client={cache}>
+      <DocumentLibrary workspaceId={workspaceId} upload={attrs} />
+    </QueryClientProvider>,
+  );
+  return {
+    cache,
+    switchWorkspace: (id: string) =>
+      view.rerender(
+        <QueryClientProvider client={cache}>
+          <DocumentLibrary workspaceId={id} upload={attrs} />
+        </QueryClientProvider>,
+      ),
+  };
+}
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
+});
+
+beforeEach(() => {
+  workspaceApi.mockReset();
+  uploadPdf.mockReset();
+  auth.userId = "user-alice";
+});
+
+afterEach(cleanup);
+
+describe("document library", () => {
+  it("shows a usable empty state with the configured upload limit", async () => {
+    respond("owner", []);
+    open();
+    expect(
+      await screen.findByText("No documents have been added yet."),
+    ).toBeTruthy();
+    expect(screen.getByText("Up to 1.0 KiB per PDF.")).toBeTruthy();
+  });
+
+  it.each(["owner", "editor", "viewer"] satisfies Role[])(
+    "renders document metadata and %s controls",
+    async (role) => {
+      respond(role, [
+        pdf("Evidence report"),
+        { ...pdf("Failed upload", "upload_failed"), id: two },
+      ]);
+      open();
+      expect(await screen.findByText("Evidence report")).toBeTruthy();
+      expect(screen.getByText(/Uploaded · Not indexed/)).toBeTruthy();
+      const row = screen.getByText("Evidence report").closest("li")!;
+      expect(within(row).getByText(/PDF · 128 B/)).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Download Evidence report" }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Download Failed upload" }),
+      ).toBeNull();
+      const upload = screen.queryByLabelText("Choose PDFs or drop them here");
+      const rename = screen.queryByRole("button", {
+        name: "Rename Evidence report",
+      });
+      const remove = screen.queryByRole("button", {
+        name: "Delete Evidence report",
+      });
+      for (const control of [upload, rename, remove]) {
+        expect(Boolean(control)).toBe(role !== "viewer");
+      }
+    },
+  );
+
+  it("validates selection and reports individual upload outcomes", async () => {
+    respond("editor", []);
+    uploadPdf.mockImplementation(
+      async (_url, file, _token, _signal, progress) => {
+        progress(45);
+        if (file.name === "duplicate.pdf")
+          throw new ApiHttpError(
+            409,
+            null,
+            "duplicate_document",
+            "Already exists",
+          );
+        if (file.name === "failure.pdf") throw new Error("Storage unavailable");
+        return pdf(file.name);
+      },
+    );
+    open();
+    const input = await screen.findByLabelText("Choose PDFs or drop them here");
+    fireEvent.change(input, {
+      target: {
+        files: [
+          new File(["wrong"], "wrong.txt", { type: "text/plain" }),
+          new File(["too big".repeat(200)], "large.pdf", {
+            type: "application/pdf",
+          }),
+          new File(["pdf"], "good.pdf", { type: "application/pdf" }),
+          new File(["pdf"], "duplicate.pdf", { type: "application/pdf" }),
+          new File(["pdf"], "failure.pdf", { type: "application/pdf" }),
+        ],
+      },
+    });
+    expect(screen.getByText("Choose a PDF file.")).toBeTruthy();
+    expect(
+      screen.getByText("The file exceeds the 1.0 KiB limit."),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Upload selected PDFs" }),
+    );
+    expect(await screen.findByText("Uploaded")).toBeTruthy();
+    expect(
+      await screen.findByText("This PDF is already in this workspace."),
+    ).toBeTruthy();
+    expect(await screen.findByText("Storage unavailable")).toBeTruthy();
+    expect(uploadPdf).toHaveBeenCalledTimes(3);
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(2),
+    );
+  });
+
+  it("renames and requires confirmation before deleting", async () => {
+    let docs = [pdf("Evidence report")];
+    workspaceApi.mockImplementation(async (path, options) => {
+      if (path.includes("/documents?")) return { items: docs, has_more: false };
+      if (options?.method === "PATCH") {
+        docs = [pdf(options.body.name)];
+        return docs[0];
+      }
+      if (options?.method === "DELETE") {
+        docs = [];
+        return;
+      }
+      return { id: one, name: "Workspace", role: "owner" };
+    });
+    open();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Rename Evidence report" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(
+      (within(dialog).getByLabelText("New name") as HTMLInputElement).value,
+    ).toBe("Evidence report");
+    fireEvent.change(within(dialog).getByLabelText("New name"), {
+      target: { value: "Updated report" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save name" }));
+    expect(await screen.findByText("Updated report")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete Updated report" }),
+    );
+    expect(
+      within(screen.getByRole("dialog")).getByText("Updated report"),
+    ).toBeTruthy();
+    expect(
+      workspaceApi.mock.calls.some(
+        ([, options]) => options?.method === "DELETE",
+      ),
+    ).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
+    expect(
+      await screen.findByText("No documents have been added yet."),
+    ).toBeTruthy();
+  });
+
+  it("does not display another workspace's private document data", async () => {
+    workspaceApi.mockImplementation(async (path: string) => {
+      const workspaceId = path.split("/")[2];
+      if (!path.includes("/documents?"))
+        return { id: workspaceId, name: "Workspace", role: "viewer" };
+      return {
+        items: [
+          pdf(
+            workspaceId === one
+              ? "First workspace evidence"
+              : "Second workspace evidence",
+          ),
+        ],
+        has_more: false,
+      };
+    });
+    const instance = open();
+    expect(await screen.findByText("First workspace evidence")).toBeTruthy();
+    instance.switchWorkspace(two);
+    expect(screen.queryByText("First workspace evidence")).toBeNull();
+    expect(await screen.findByText("Second workspace evidence")).toBeTruthy();
+    const documentCaches = instance.cache
+      .getQueryCache()
+      .getAll()
+      .filter((query) => query.queryKey.includes("documents"));
+    expect(documentCaches).toHaveLength(2);
+    expect(
+      documentCaches.every((query) => query.queryKey[0] === "user-alice"),
+    ).toBe(true);
+  });
+});
