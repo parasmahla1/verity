@@ -15,6 +15,7 @@ from app.models.documents import Document, StorageStatus
 from app.models.workspaces import User
 from app.repositories import documents as repo
 from app.schemas.documents import DocumentPage, DocumentView
+from app.services.chunking.jobs import prepare_deletion as prepare_chunk_deletion
 from app.services.documents.uploads import ValidatedUpload
 from app.services.ingestion.jobs import document_lock, prepare_deletion, queue_document
 from app.services.storage import PDF_TYPE, ObjectMetadata, S3Storage, StorageError
@@ -280,6 +281,7 @@ def delete_document(
                     "Wait for storage to settle before deleting this failed upload.",
                 )
             prepare_deletion(work, document)
+            prepare_chunk_deletion(work, document)
             document.storage_status = StorageStatus.DELETING
             document.failure_code = None
         finish_delete(work, storage, document)

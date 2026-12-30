@@ -1,7 +1,10 @@
+import json
 import os
+import runpy
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pymupdf
@@ -10,14 +13,24 @@ from celery.contrib.testing.worker import start_worker
 from kombu.exceptions import OperationalError
 from pydantic import SecretStr
 from sqlalchemy import event, func, select, update
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from test_documents import FakeStorage, add_member, api_client, request, upload, workspace
 from test_pdf_ingestion import fixture_pdf
 
+from app.chunking.engine import count
+from app.models.chunks import ChunkSet, ChunkStatus, DocumentChunk
 from app.models.documents import Document, IngestionStatus
 from app.models.ingestion import IngestionJob, JobStatus, ParsedDocument, ParsedElement, ParsedPage
-from app.services.ingestion.dispatch import dispatch, inconsistent
+from app.services.chunking.inspect import compare
+from app.services.chunking.jobs import claim_set, recover
+from app.services.chunking.runner import generate_attempt, run
+from app.services.ingestion.dispatch import (
+    dispatch,
+    dispatch_chunks,
+    enqueue_existing_chunks,
+    inconsistent,
+)
 from app.services.ingestion.jobs import claim_job, publish_result, record_failure, recover_expired
 from app.services.ingestion.parser import IngestionError, PyMuPDFParser
 from app.services.ingestion.runner import run_job
@@ -94,7 +107,7 @@ def test_concurrent_claim_expiry_and_fencing(settings, database, ingest):
                     lease_expires_at=datetime.now(UTC) - timedelta(seconds=1)
                 )
             )
-        assert publish_result(db, old, result) is False
+        assert publish_result(db, settings, old, result) is False
         assert recover_expired(db, settings, 10) == 1
         assert recover_expired(db, settings, 10) == 0
         with db.begin():
@@ -104,9 +117,9 @@ def test_concurrent_claim_expiry_and_fencing(settings, database, ingest):
     current = claim("replacement")
     assert current is not None and current.token != old.token
     with Session(engine, expire_on_commit=False) as db:
-        assert publish_result(db, old, result) is False
-        assert publish_result(db, current, result) is True
-        assert publish_result(db, current, result) is False
+        assert publish_result(db, settings, old, result) is False
+        assert publish_result(db, settings, current, result) is True
+        assert publish_result(db, settings, current, result) is False
         assert run_job(db, storage, settings, job.id, "duplicate") == "skipped"
         with db.begin():
             assert db.scalar(select(func.count()).select_from(ParsedDocument)) == 1
@@ -279,7 +292,9 @@ def test_actual_celery_minio_pipeline(settings, database, tmp_path, monkeypatch)
             ),
         ):
             path = workspace(api)
-            pdf = fixture_pdf(tmp_path / "real.pdf")
+            pdf = tmp_path / "real.pdf"
+            fixture = Path(__file__).resolve().parents[3] / "evaluation/chunking_fixture.py"
+            runpy.run_path(str(fixture))["write_fixture"](pdf)
             response = upload(api, path, data=pdf.read_bytes())
             assert response.status_code == 201, response.text
             uri = f"{path}/documents/{response.json()['id']}"
@@ -302,10 +317,82 @@ def test_actual_celery_minio_pipeline(settings, database, tmp_path, monkeypatch)
                 assert db.scalar(
                     select(ParsedElement.source_regions).order_by(ParsedElement.reading_order)
                 )
+            pending = request(api, "GET", uri + "/chunking").json()
+            assert all(item["status"] == "pending" for item in pending["strategies"])
+            unfinished = pending["strategies"][0]["id"]
+            assert request(api, "GET", uri + f"/chunk-sets/{unfinished}/chunks").status_code == 409
+            with Session(database[1], expire_on_commit=False) as db:
+                assert dispatch_chunks(db, celery, settings, 10) == 2
+            for _ in range(120):
+                complete = request(api, "GET", uri + "/chunking").json()
+                if all(
+                    item["status"] in ("completed", "failed") for item in complete["strategies"]
+                ):
+                    break
+                time.sleep(0.1)
+            assert all(item["status"] == "completed" for item in complete["strategies"]), complete
+            assert {item["strategy"] for item in complete["strategies"]} == {"fixed", "structure"}
+            sets = request(api, "GET", uri + "/chunk-sets?page_size=1").json()
+            assert sets["has_next"] and sets["items"][0]["id"] == unfinished
+            other = workspace(api, "other")
+            assert (
+                request(
+                    api,
+                    "GET",
+                    other + f"/documents/{document.id}/chunk-sets/{unfinished}/chunks",
+                    "other",
+                ).status_code
+                == 404
+            )
+            add_member(database, path, "viewer", "viewer")
+            assert request(api, "POST", uri + "/chunking/reprocess", "viewer").status_code == 403
+            for item in complete["strategies"]:
+                endpoint = uri + f"/chunk-sets/{item['id']}/chunks"
+                result = request(api, "GET", endpoint + "?page_size=1", "viewer")
+                assert result.status_code == 200 and "no-store" in result.headers["cache-control"]
+                body = result.json()
+                assert body["parsed_document_id"] == complete["parsed_document_id"]
+                first = body["items"][0]
+                assert first["ordinal"] == 1 and first["page_numbers"]
+                assert first["token_count"] == count(first["text"]) <= 480
+                assert request(api, "GET", endpoint + "?page_size=26").status_code == 422
+                with Session(database[1]) as db:
+                    for part in first["source_segments"]:
+                        if part["role"] == "separator":
+                            assert part["parsed_element_ordinal"] is None
+                            continue
+                        element = db.get(ParsedElement, (record.id, part["parsed_element_ordinal"]))
+                        expected = element.source_text[
+                            part["element_text_start"] : part["element_text_end"]
+                        ]
+                        assert (
+                            expected
+                            == first["text"][part["chunk_text_start"] : part["chunk_text_end"]]
+                        )
+                if body["total"] > 1:
+                    second = request(api, "GET", endpoint + "?page=2&page_size=1").json()
+                    assert second["items"][0]["ordinal"] == 2
+            with Session(database[1]) as db:
+                report = compare(db, document.workspace_id, document.id, settings)
+                assert report["source_content_hash"] == document.content_hash
+                assert report["parser"] == {"name": "pymupdf", "library_version": "2.3"}
+                assert all(
+                    entry["uncovered_characters"] == 0 for entry in report["strategies"].values()
+                )
+                assert "Mass decreased" not in json.dumps(report)
+                if output := os.getenv("VERITY_TEST_CHUNK_REPORT_PATH"):
+                    Path(output).write_text(json.dumps(report, indent=2), encoding="utf-8")
             assert request(api, "DELETE", uri).status_code == 204
             assert storage.stat(key) is None
             with Session(database[1]) as db:
-                for table in (IngestionJob, ParsedDocument, ParsedPage, ParsedElement):
+                for table in (
+                    IngestionJob,
+                    ParsedDocument,
+                    ParsedPage,
+                    ParsedElement,
+                    ChunkSet,
+                    DocumentChunk,
+                ):
                     assert db.scalar(select(func.count()).select_from(table)) == 0
     finally:
         for item in storage.client.list_objects_v2(Bucket=bucket).get("Contents", []):
@@ -313,3 +400,97 @@ def test_actual_celery_minio_pipeline(settings, database, tmp_path, monkeypatch)
         storage.client.delete_bucket(Bucket=bucket)
         storage.close()
         celery.close()
+
+
+def test_chunk_delivery_leases_atomicity_and_backfill(settings, database, ingest):
+    api, storage, uri, _, job = ingest
+    engine = database[1]
+
+    class Offline:
+        def send_task(self, name, *, args, task_id, retry):
+            assert name == "verity.chunk_document" and len(args) == 1
+            with Session(engine) as observer:
+                assert observer.get(ChunkSet, UUID(args[0])).status == ChunkStatus.PENDING
+            raise OperationalError("broker offline")
+
+    with Session(engine, expire_on_commit=False) as db:
+        assert run_job(db, storage, settings, job.id, "parse") == "parsed"
+        with db.begin():
+            baseline = db.scalars(select(ChunkSet).where(ChunkSet.strategy == "fixed")).one()
+            structured = db.scalars(select(ChunkSet).where(ChunkSet.strategy == "structure")).one()
+            db.delete(structured)
+        assert enqueue_existing_chunks(db, settings, 10) == 1
+        assert enqueue_existing_chunks(db, settings, 10) == 0
+        with pytest.raises(IntegrityError), db.begin():
+            db.execute(
+                update(ChunkSet).where(ChunkSet.id == baseline.id).values(workspace_id=uuid4())
+            )
+        assert dispatch_chunks(db, Offline(), settings, 10) == 0
+        with db.begin():
+            assert db.get(ChunkSet, baseline.id).status == ChunkStatus.PENDING
+            assert db.get(ChunkSet, baseline.id).dispatch_after > datetime.now(UTC)
+            db.get(ChunkSet, baseline.id).max_attempts = 2
+
+    def claim(_index):
+        with Session(engine) as db:
+            return claim_set(db, settings, baseline.id)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = [claim for claim in pool.map(claim, (1, 2)) if claim]
+    assert len(claims) == 1
+    stale = claims[0]
+    assert request(api, "DELETE", uri).json()["error"]["code"] == "chunking_running"
+    with Session(engine, expire_on_commit=False) as db:
+        with db.begin():
+            db.get(ChunkSet, baseline.id).lease_expires_at = datetime.now(UTC) - timedelta(
+                seconds=1
+            )
+        assert recover(db, settings, 10) == 1
+        assert recover(db, settings, 10) == 0
+        assert generate_attempt(db, settings, stale) == "superseded"
+        with db.begin():
+            retry = db.get(ChunkSet, baseline.id)
+            assert retry.status == ChunkStatus.RETRY_WAIT
+            retry.available_at = datetime.now(UTC) - timedelta(seconds=1)
+
+        def fail_insert(_connection, _cursor, statement, _parameters, _context, _many):
+            if statement.startswith("INSERT INTO document_chunks"):
+                raise SQLAlchemyError("private backend failure")
+
+        event.listen(engine, "before_cursor_execute", fail_insert)
+        try:
+            assert run(db, settings, baseline.id) == "database_unavailable"
+        finally:
+            event.remove(engine, "before_cursor_execute", fail_insert)
+        with db.begin():
+            failed = db.get(ChunkSet, baseline.id)
+            assert failed.status == ChunkStatus.FAILED and failed.attempt_count == 2
+            assert db.scalar(select(func.count()).select_from(DocumentChunk)) == 0
+    failure = request(api, "GET", uri + "/chunking").json()
+    assert failure["strategies"][0]["failure_code"] == "database_unavailable"
+    assert "private backend failure" not in str(failure)
+    requeued = request(api, "POST", uri + "/chunking/reprocess")
+    assert requeued.status_code == 202
+    assert requeued.json()["strategies"][0]["attempt_count"] == 0
+    with Session(engine, expire_on_commit=False) as db:
+        assert run(db, settings, baseline.id) == "completed"
+        assert run(db, settings, baseline.id) == "skipped"
+        assert generate_attempt(db, settings, stale) == "superseded"
+        with db.begin():
+            assert db.scalar(select(func.count()).select_from(DocumentChunk)) > 0
+            structure_id = db.scalar(select(ChunkSet.id).where(ChunkSet.strategy == "structure"))
+        old_structure = claim_set(db, settings, structure_id)
+        assert old_structure is not None
+    reparse = request(api, "POST", uri + "/reprocess").json()
+    replacement = UUID(reparse["latest_job"]["id"])
+    with Session(engine, expire_on_commit=False) as db:
+        assert run_job(db, storage, settings, replacement, "replacement") == "parsed"
+        assert run(db, settings, baseline.id) == "skipped"
+        assert generate_attempt(db, settings, old_structure) == "superseded"
+        with db.begin():
+            assert db.get(ChunkSet, baseline.id) is None
+            assert db.scalar(select(func.count()).select_from(DocumentChunk)) == 0
+    assert request(api, "GET", uri + f"/chunk-sets/{baseline.id}/chunks").status_code == 404
+    current = request(api, "GET", uri + "/chunking").json()
+    assert current["parsed_document_id"] != str(baseline.parsed_document_id)
+    assert all(item["status"] == "pending" for item in current["strategies"])

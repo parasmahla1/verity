@@ -64,6 +64,30 @@ def postgres():
                     legacy,
                 )
                 conn.commit()
+                command.upgrade(alembic, "0004_ingestion")
+                legacy.update(job=uuid4(), parsed=uuid4())
+                conn.execute(
+                    text("""
+                        INSERT INTO ingestion_jobs (id, workspace_id, document_id, status,
+                            attempt_count, max_attempts, parser_name, parser_version,
+                            configuration, available_at, dispatch_after)
+                        VALUES (:job, :workspace, :id, 'succeeded', 1, 3, 'pymupdf', '2.3',
+                            '{}', now(), now())
+                    """),
+                    legacy,
+                )
+                conn.execute(
+                    text("""
+                        INSERT INTO parsed_documents (id, workspace_id, document_id,
+                            ingestion_job_id, parser_name, parser_version, parser_config,
+                            source_content_hash, page_count, element_count, character_count,
+                            representation_version)
+                        VALUES (:parsed, :workspace, :id, :job, 'pymupdf', '2.3', '{}',
+                            :hash, 1, 1, 6, 1)
+                    """),
+                    legacy,
+                )
+                conn.commit()
                 command.upgrade(alembic, "head")
                 command.check(alembic)
                 assert conn.scalar(text("SELECT '[1,2,3]'::vector::text")) == "[1,2,3]"
@@ -74,7 +98,14 @@ def postgres():
                     """),
                     legacy,
                 ).one() == (legacy["key"], legacy["hash"], "uploaded", "not_started")
-                assert conn.scalar(text("SELECT count(*) FROM ingestion_jobs")) == 0
+                assert conn.scalar(text("SELECT count(*) FROM ingestion_jobs")) == 1
+                assert (
+                    conn.scalar(
+                        text("SELECT id FROM parsed_documents WHERE document_id = :id"), legacy
+                    )
+                    == legacy["parsed"]
+                )
+                assert conn.scalar(text("SELECT count(*) FROM chunk_sets")) == 0
             yield database.render_as_string(hide_password=False), engine
         finally:
             engine.dispose()
@@ -87,7 +118,8 @@ def database(postgres):
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE parsed_elements, parsed_pages, parsed_documents, ingestion_jobs, "
+                "TRUNCATE document_chunks, chunk_sets, parsed_elements, parsed_pages, "
+                "parsed_documents, ingestion_jobs, "
                 "documents, workspace_invitations, workspace_members, workspaces, users"
             )
         )

@@ -7,52 +7,110 @@ from uuid import UUID, uuid4
 from celery import Celery
 from kombu.exceptions import OperationalError
 from redis.exceptions import RedisError
-from sqlalchemy import case, select
+from sqlalchemy import case, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.chunking.types import STRATEGIES
 from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.db.session import create_database_engine
+from app.models.chunks import ChunkSet
 from app.models.documents import Document, IngestionStatus, StorageStatus
 from app.models.ingestion import ACTIVE_JOBS, IngestionJob, JobStatus, ParsedDocument
+from app.services.chunking.jobs import defaults, enqueue_defaults, log_event
+from app.services.chunking.jobs import recover as recover_chunks
 from app.services.ingestion.jobs import log_job, queue_document, recover_expired
 
 logger = logging.getLogger(__name__)
 TASK_NAME = "verity.ingest_document"
 
 
-def dispatch(db: Session, celery: Celery, settings: Settings, limit: int) -> int:
+def publish_tasks(
+    db: Session,
+    celery: Celery,
+    model: type[IngestionJob] | type[ChunkSet],
+    task: str,
+    reservation_seconds: int,
+    limit: int,
+) -> int:
     now = datetime.now(UTC)
+    deliveries = []
     with db.begin():
-        candidates = list(
-            db.scalars(
-                select(IngestionJob)
-                .where(
-                    IngestionJob.status.in_((JobStatus.PENDING, JobStatus.RETRY_WAIT)),
-                    IngestionJob.available_at <= now,
-                    IngestionJob.dispatch_after <= now,
-                )
-                .order_by(IngestionJob.available_at, IngestionJob.id)
-                .limit(limit)
-                .with_for_update(skip_locked=True)
+        candidates = db.scalars(
+            select(model)
+            .where(
+                model.status.in_(("pending", "retry_wait")),
+                model.available_at <= now,
+                model.dispatch_after <= now,
             )
+            .order_by(model.available_at, model.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
         )
-        for job in candidates:
-            job.dispatch_after = now + timedelta(
-                seconds=max(30, settings.ingestion_task_hard_seconds)
-            )
-            job.celery_task_id = str(uuid4())
+        for row in candidates:
+            row.dispatch_after = now + timedelta(seconds=max(30, reservation_seconds))
+            task_id = str(uuid4())
+            if isinstance(row, IngestionJob):
+                row.celery_task_id = task_id
+            deliveries.append((row, task_id))
     published = 0
-    for job in candidates:
+    for row, task_id in deliveries:
+        log = log_job if isinstance(row, IngestionJob) else log_event
         try:
-            celery.send_task(TASK_NAME, args=[str(job.id)], task_id=job.celery_task_id, retry=False)
+            celery.send_task(task, args=[str(row.id)], task_id=task_id, retry=False)
         except (OperationalError, RedisError, OSError):
-            log_job("Ingestion delivery unavailable", job)
+            log("Task delivery unavailable", row, task=task)
             break
-        log_job("Ingestion task published", job)
+        log("Task published", row, task=task)
         published += 1
     return published
+
+
+def dispatch(db: Session, celery: Celery, settings: Settings, limit: int) -> int:
+    return publish_tasks(
+        db, celery, IngestionJob, TASK_NAME, settings.ingestion_task_hard_seconds, limit
+    )
+
+
+def dispatch_chunks(db: Session, celery: Celery, settings: Settings, limit: int) -> int:
+    return publish_tasks(
+        db,
+        celery,
+        ChunkSet,
+        "verity.chunk_document",
+        settings.chunk_process_timeout_seconds + 10,
+        limit,
+    )
+
+
+def enqueue_existing_chunks(db: Session, settings: Settings, limit: int) -> int:
+    fingerprints = [defaults(settings, strategy).fingerprint for strategy in STRATEGIES]
+    missing = [
+        ~select(ChunkSet.id)
+        .where(
+            ChunkSet.parsed_document_id == ParsedDocument.id,
+            ChunkSet.configuration_hash == value,
+        )
+        .exists()
+        for value in fingerprints
+    ]
+    with db.begin():
+        parsed_rows = list(
+            db.scalars(
+                select(ParsedDocument)
+                .join(
+                    Document,
+                    (Document.id == ParsedDocument.document_id)
+                    & (Document.workspace_id == ParsedDocument.workspace_id),
+                )
+                .where(Document.storage_status == StorageStatus.UPLOADED, or_(*missing))
+                .order_by(Document.id)
+                .limit(limit)
+                .with_for_update(of=Document, skip_locked=True)
+            )
+        )
+        return sum(enqueue_defaults(db, parsed, settings) for parsed in parsed_rows)
 
 
 def enqueue_previous(db: Session, settings: Settings, limit: int) -> int:
@@ -125,6 +183,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--watch", action="store_true")
     mode.add_argument("--enqueue-existing", action="store_true")
+    mode.add_argument("--enqueue-chunks", action="store_true")
     parser.add_argument("--limit", type=int, choices=range(1, 1001), default=25, metavar="1-1000")
     args = parser.parse_args()
     settings = Settings()
@@ -134,10 +193,14 @@ def main():
         with Session(engine, expire_on_commit=False) as db:
             if args.enqueue_existing:
                 print(f"Queued {enqueue_previous(db, settings, args.limit)} existing documents")
+            if args.enqueue_chunks:
+                print(f"Queued {enqueue_existing_chunks(db, settings, args.limit)} chunk sets")
             while True:
                 try:
                     recovered = recover_expired(db, settings, args.limit)
                     sent = dispatch(db, celery_app, settings, args.limit)
+                    chunk_recovered = recover_chunks(db, settings, args.limit)
+                    chunk_sent = dispatch_chunks(db, celery_app, settings, args.limit)
                     if recovered:
                         logger.info(
                             "Recovered expired ingestion attempts",
@@ -147,6 +210,10 @@ def main():
                         print(
                             f"Recovered {recovered} expired attempts and "
                             f"published {sent} deliveries"
+                        )
+                        print(
+                            f"Recovered {chunk_recovered} chunk attempts and "
+                            f"published {chunk_sent} chunk deliveries"
                         )
                         for document_id in inconsistent(db, args.limit):
                             print(f"Inconsistent ingestion state for document {document_id}")

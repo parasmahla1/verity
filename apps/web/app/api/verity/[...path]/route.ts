@@ -111,8 +111,11 @@ async function jsonRoute(
   }
 
   const query = new URLSearchParams();
-  if (method === "GET" && resource.endsWith("/documents")) {
-    for (const name of ["page", "page_size", "q", "storage_status"]) {
+  if (method === "GET" && /\/(?:documents|chunk-sets|chunks)$/.test(resource)) {
+    const names = resource.endsWith("/documents")
+      ? ["page", "page_size", "q", "storage_status"]
+      : ["page", "page_size"];
+    for (const name of names) {
       const value = request.nextUrl.searchParams.get(name);
       if (value !== null) query.set(name, value);
     }

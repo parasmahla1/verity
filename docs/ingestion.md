@@ -36,7 +36,7 @@ Offsets count Unicode code points in the element's stored source text. They use 
 - `GET /api/v1/workspaces/{workspace_id}/documents/{document_id}/ingestion` returns the scoped status, latest job metadata and failure reason, and active parsed summary when available.
 - `POST /api/v1/workspaces/{workspace_id}/documents/{document_id}/reprocess` returns HTTP 202 for a new job and HTTP 409 while a job is active.
 
-The document list includes ingestion status and a sanitized failure code. The library polls every four seconds while visible records are queued, processing, or retrying. Processing details show parser versions, attempts, dates, and page, element, and character counts. Viewers can read progress. Owners and editors can request reprocessing. Parsed content remains unindexed.
+The document list includes ingestion status and a sanitized failure code. The library polls every four seconds while visible records are queued, processing, or retrying. Processing details show parser versions, attempts, dates, and page, element, and character counts. Viewers can read progress. Owners and editors can request reprocessing. A successful parse automatically queues both default chunking strategies. Processing details report the stages separately. [Chunking and provenance](chunking.md)
 
 ## Operator commands
 

@@ -70,6 +70,18 @@ class Settings(BaseSettings):
     ingestion_lease_seconds: int = Field(default=150, ge=4, le=3600)
     ingestion_dispatch_interval_seconds: int = Field(default=3, ge=1, le=60)
 
+    chunk_target_tokens: int = Field(default=480, ge=8, le=2048)
+    chunk_max_tokens: int = Field(default=480, ge=8, le=2048)
+    chunk_overlap_tokens: int = Field(default=64, ge=0, le=512)
+    chunk_include_heading_context: bool = False
+    chunk_min_preferred_tokens: int = Field(default=64, ge=1, le=2048)
+    chunk_max_count: int = Field(default=5000, ge=1, le=10000)
+    chunk_max_input_characters: int = Field(default=500000, ge=1, le=3_000_000)
+    chunk_process_timeout_seconds: int = Field(default=45, ge=2, le=300)
+    chunk_max_attempts: int = Field(default=3, ge=1, le=10)
+    chunk_retry_base_seconds: int = Field(default=10, ge=1, le=300)
+    chunk_execution_lease_seconds: int = Field(default=90, ge=13, le=3600)
+
     @field_validator("database_url")
     @classmethod
     def use_psycopg(cls, value: PostgresDsn) -> PostgresDsn:
@@ -117,6 +129,13 @@ class Settings(BaseSettings):
             < self.ingestion_lease_seconds
         ):
             raise ValueError("Set parsing timeout < ingestion soft limit < hard limit < lease")
+        if not (
+            self.chunk_overlap_tokens < self.chunk_target_tokens <= self.chunk_max_tokens
+            and self.chunk_min_preferred_tokens <= self.chunk_target_tokens
+        ):
+            raise ValueError("Require chunk overlap < target <= maximum and minimum <= target")
+        if self.chunk_process_timeout_seconds + 10 >= self.chunk_execution_lease_seconds:
+            raise ValueError("Chunk execution lease must exceed the hard task time limit")
         if self.document_parser_provider == "docling" and self.docling_artifacts_path is None:
             raise ValueError("Set DOCLING_ARTIFACTS_PATH to preinstalled local model files")
         return self

@@ -358,11 +358,11 @@ function Library({
         ref={detailsDialog}
         onClose={() => setDetails(null)}
         aria-labelledby="processing-heading"
-        className="m-auto w-[min(34rem,calc(100%-2rem))] rounded-lg border bg-card p-5 text-card-foreground backdrop:bg-black/40"
+        className="m-auto max-h-[85dvh] w-[min(42rem,calc(100%-2rem))] overflow-auto rounded-lg border bg-card p-5 text-card-foreground backdrop:bg-black/40"
       >
         {details && (
           <ProcessingDetails
-            key={details.id}
+            key={`${user}:${workspace.id}:${details.id}`}
             workspaceId={workspace.id}
             document={details}
             user={user}

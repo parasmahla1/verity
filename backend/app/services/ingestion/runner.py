@@ -150,7 +150,7 @@ def run_job(db: Session, storage: S3Storage, settings: Settings, job_id: UUID, t
                 }
             },
         )
-        if not publish_result(db, claim, result):
+        if not publish_result(db, settings, claim, result):
             return "superseded"
         committed = perf_counter()
         logger.info(

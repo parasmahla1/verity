@@ -26,6 +26,7 @@ from app.schemas.ingestion import (
     ParsedSummary,
     ParserConfig,
 )
+from app.services.chunking.jobs import enqueue_defaults
 from app.services.ingestion.models import MODEL_REVISIONS
 from app.services.ingestion.parser import IngestionError, validate_budget
 
@@ -250,7 +251,7 @@ def record_failure(db: Session, settings: Settings, claim: Claim, error: Ingesti
         return True
 
 
-def publish_result(db: Session, claim: Claim, result: ParsedResult) -> bool:
+def publish_result(db: Session, settings: Settings, claim: Claim, result: ParsedResult) -> bool:
     validate_budget(result, claim.config)
     with db.begin():
         locked = lock_job(db, claim.job_id)
@@ -312,6 +313,7 @@ def publish_result(db: Session, claim: Claim, result: ParsedResult) -> bool:
                 for order, element in enumerate(result.elements, 1)
             ],
         )
+        enqueue_defaults(db, representation, settings)
         # Database writes may take time. Roll back the replacement if the lease expired during them.
         if not owns_attempt(document, job, claim):
             db.rollback()

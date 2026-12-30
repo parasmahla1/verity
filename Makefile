@@ -11,6 +11,7 @@ setup:
 
 install:
 	$(UV) sync --project backend --locked
+	cd backend && $(UV) run --locked python -m app.chunking.tokenizer --install
 	$(PNPM) install --frozen-lockfile
 
 dev: setup

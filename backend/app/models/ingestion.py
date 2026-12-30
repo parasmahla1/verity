@@ -98,6 +98,7 @@ class ParsedDocument(Timestamps, Base):
         ),
         UniqueConstraint("workspace_id", "document_id", name="uq_parsed_active_document"),
         UniqueConstraint("ingestion_job_id", name="uq_parsed_ingestion_job"),
+        UniqueConstraint("workspace_id", "document_id", "id", name="uq_parsed_document_scope"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

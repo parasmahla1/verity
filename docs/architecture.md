@@ -22,7 +22,7 @@ flowchart LR
 | --- | --- |
 | Next.js | Render the interface, manage Clerk sessions, and forward bearer tokens to FastAPI from same-origin server routes. |
 | FastAPI | Own the HTTP contract, request correlation, error responses, settings, and infrastructure lifecycles. Organize product logic in application services as domains are introduced. |
-| Ingestion dispatcher | Recover expired claims and publish eligible job IDs from PostgreSQL to Redis. |
+| Ingestion dispatcher | Recover expired parsing and chunking claims and publish eligible work IDs from PostgreSQL to Redis. |
 | Celery worker | Run background jobs using the same Python package as the API. The diagnostic task exercises dispatch, worker execution, and result retrieval. |
 | PostgreSQL | Own user, workspace, membership, invitation, and document state, plus future vector indexes. Apply schema changes via Alembic. |
 | Redis | Carry queued Celery tasks and diagnostic results in separate logical databases. Future caching can use a distinct configuration. |
@@ -44,7 +44,7 @@ The document library stores original PDFs under server-generated workspace and d
 
 The upload transaction records a pending ingestion job alongside successful storage finalization. A dispatcher polls PostgreSQL, recovers expired attempts, and publishes job IDs to Celery. The worker claims a lease, retrieves the private PDF, validates its checksum, and parses it in a resource-bounded child process. The final transaction publishes text, structure and source coordinates together with the terminal job state. [Ingestion lifecycle, coordinates, and parser configuration](ingestion.md)
 
-Future ingestion stages can use the active parsed representation to produce chunks and indexes. Tenant enforcement covers API entry points, persistence, jobs, object access, and future retrieval.
+Each parse publication creates durable work for both default chunking strategies. Chunk workers read the same canonical parsed snapshot, produce text with source segments, and commit each complete chunk set independently. PostgreSQL cascades obsolete sets when a replacement parse commits. Future indexing can select a specific parsed snapshot and configuration. [Chunking and configuration](chunking.md)
 
 ## Planned retrieval and grounding
 

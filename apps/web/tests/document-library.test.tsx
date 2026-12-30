@@ -427,3 +427,213 @@ describe("document library", () => {
     },
   );
 });
+
+describe("document chunk inspection", () => {
+  const fixed = {
+    id: one,
+    strategy: "fixed",
+    status: "completed",
+    chunk_count: 6,
+    average_token_count: 42,
+    max_token_count: 48,
+    failure_message: null,
+  };
+  const structured = {
+    ...fixed,
+    id: two,
+    strategy: "structure",
+    chunk_count: 2,
+  };
+
+  function serve(
+    role: Role,
+    state: { strategies: object[] },
+    oldParse = false,
+  ) {
+    workspaceApi.mockImplementation(
+      async (path: string, options?: { method?: string }) => {
+        const workspace = path.split("/")[2];
+        const parsedId = workspace === one ? "parse-original" : "parse-other";
+        if (path.includes("/documents?"))
+          return {
+            items: [{ ...pdf("Evidence"), ingestion_status: "parsed" }],
+            has_more: false,
+          };
+        if (path.endsWith("/ingestion"))
+          return {
+            ingestion_status: oldParse ? "failed" : "parsed",
+            latest_job: {
+              id: oldParse ? "replacement" : "prior-job",
+              parser_name: "pymupdf",
+              parser_version: "2.3",
+              attempt_count: 1,
+              max_attempts: 3,
+            },
+            parsed: {
+              id: parsedId,
+              ingestion_job_id: "prior-job",
+              parser_name: "pymupdf",
+              parser_version: "2.3",
+              page_count: 3,
+              element_count: 5,
+              character_count: 500,
+            },
+          };
+        if (
+          path.endsWith("/chunking/reprocess") &&
+          options?.method === "POST"
+        ) {
+          state.strategies = [fixed, { ...structured, status: "pending" }];
+          return { parsed_document_id: parsedId, strategies: state.strategies };
+        }
+        if (path.endsWith("/chunking"))
+          return { parsed_document_id: parsedId, strategies: state.strategies };
+        if (path.includes("/chunks?")) {
+          const page = new URL(path, "http://localhost").searchParams.get(
+            "page",
+          );
+          return {
+            parsed_document_id: parsedId,
+            total: 6,
+            page_size: 5,
+            items: [
+              {
+                id: "chunk-" + page,
+                ordinal: page === "1" ? 1 : 6,
+                text:
+                  (workspace === one ? "Workspace one" : "Workspace two") +
+                  " text on page " +
+                  page,
+                token_count: 44,
+                page_numbers: [1, 2],
+                section_path: ["Method", "Sampling"],
+                mapping_quality: "approximate",
+              },
+            ],
+          };
+        }
+        return { id: workspace, name: "Workspace", role };
+      },
+    );
+  }
+
+  async function openDetails() {
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Processing details for Evidence",
+      }),
+    );
+    return within(await screen.findByRole("dialog"));
+  }
+
+  it("shows two strategies and paginates scoped text with tokens, pages and provenance", async () => {
+    serve("viewer", { strategies: [fixed, structured] });
+    const library = open();
+    let dialog = await openDetails();
+    expect(
+      await dialog.findByText("6 chunks · 42 average tokens · 48 max tokens"),
+    ).toBeTruthy();
+    const selector = dialog.getByLabelText("Inspect chunks");
+    expect(
+      within(selector).getByRole("option", { name: "Structure-aware" }),
+    ).toBeTruthy();
+    fireEvent.change(selector, { target: { value: one } });
+    expect(
+      await dialog.findByText("Workspace one text on page 1"),
+    ).toBeTruthy();
+    expect(dialog.getByText("Chunk 1 · 44 tokens")).toBeTruthy();
+    expect(dialog.getByText("Pages 1, 2")).toBeTruthy();
+    expect(dialog.getByText("Method / Sampling")).toBeTruthy();
+    expect(dialog.getByText("Source mapping approximate")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Next page" }));
+    expect(
+      await dialog.findByText("Workspace one text on page 2"),
+    ).toBeTruthy();
+    expect(dialog.getByText("Page 2 of 2")).toBeTruthy();
+    library.switchWorkspace(two);
+    dialog = await openDetails();
+    expect(
+      await dialog.findByText("6 chunks · 42 average tokens · 48 max tokens"),
+    ).toBeTruthy();
+    expect(dialog.queryByText(/Workspace one text/)).toBeNull();
+    fireEvent.change(dialog.getByLabelText("Inspect chunks"), {
+      target: { value: one },
+    });
+    expect(
+      await dialog.findByText("Workspace two text on page 1"),
+    ).toBeTruthy();
+    expect(dialog.queryByText(/Workspace one text/)).toBeNull();
+  });
+
+  it.each(["viewer", "editor", "owner"] as const)(
+    "%s sees a failed strategy for the previous active parse with the appropriate retry permission",
+    async (role) => {
+      serve(
+        role,
+        {
+          strategies: [
+            fixed,
+            {
+              ...structured,
+              status: "failed",
+              failure_message: "The local tokenizer is unavailable.",
+            },
+          ],
+        },
+        true,
+      );
+      open();
+      const dialog = await openDetails();
+      expect(
+        await dialog.findByText("The local tokenizer is unavailable."),
+      ).toBeTruthy();
+      expect(
+        dialog.getByText("Previous successful parse remains available"),
+      ).toBeTruthy();
+      const retry = dialog.queryByRole("button", {
+        name: "Retry chunk generation",
+      });
+      if (role === "viewer") {
+        expect(retry).toBeNull();
+      } else {
+        expect(retry).toBeTruthy();
+        fireEvent.click(retry!);
+        expect(await dialog.findByText("Queued")).toBeTruthy();
+        expect(
+          workspaceApi.mock.calls.some(
+            ([path, options]) =>
+              path.endsWith("/chunking/reprocess") &&
+              options?.method === "POST",
+          ),
+        ).toBe(true);
+      }
+    },
+  );
+
+  it("polls active chunk work and stops after both default sets are complete", async () => {
+    focusManager.setFocused(true);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const state = {
+      strategies: [fixed, { ...structured, status: "processing" }],
+    };
+    serve("viewer", state);
+    open();
+    const dialog = await openDetails();
+    expect(await dialog.findByText("Generating")).toBeTruthy();
+    state.strategies = [fixed, structured];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INGESTION_POLL_MS);
+    });
+    expect(
+      await dialog.findByText("2 chunks · 42 average tokens · 48 max tokens"),
+    ).toBeTruthy();
+    const calls = () =>
+      workspaceApi.mock.calls.filter(([path]) => path.endsWith("/chunking"))
+        .length;
+    const settled = calls();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INGESTION_POLL_MS * 2);
+    });
+    expect(calls()).toBe(settled);
+  });
+});

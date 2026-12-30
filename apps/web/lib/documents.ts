@@ -22,6 +22,7 @@ export type IngestionDetails = {
     failure_message: string | null;
   } | null;
   parsed: {
+    id: string;
     ingestion_job_id: string;
     parser_name: string;
     parser_version: string;

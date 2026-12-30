@@ -20,9 +20,16 @@ def create_celery_app(settings: Settings) -> Celery:
         broker_transport_options={
             "socket_connect_timeout": 3,
             "socket_timeout": 3,
-            "visibility_timeout": settings.ingestion_lease_seconds * 2,
+            "visibility_timeout": max(
+                settings.ingestion_lease_seconds, settings.chunk_execution_lease_seconds
+            )
+            * 2,
         },
         task_annotations={
+            "verity.chunk_document": {
+                "soft_time_limit": settings.chunk_process_timeout_seconds,
+                "time_limit": settings.chunk_process_timeout_seconds + 10,
+            },
             "verity.ingest_document": {
                 "soft_time_limit": settings.ingestion_task_soft_seconds,
                 "time_limit": settings.ingestion_task_hard_seconds,

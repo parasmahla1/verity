@@ -42,6 +42,8 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --project backend --locked
+      - run: uv run --locked python -m app.chunking.tokenizer --install
+        working-directory: backend
       - run: uv run --project backend --locked ruff check backend infrastructure/docker/smoke.py
       - run: uv run --project backend --locked ruff format --check backend infrastructure/docker/smoke.py
       - run: uv run --project backend --locked pytest backend -m "not integration and not docling"

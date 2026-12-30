@@ -46,6 +46,19 @@ test("the authenticated proxy permits workspace operations and blocks arbitrary 
   assert.equal(isWorkspaceRoute("POST", [...document, "reprocess"]), true);
   assert.equal(isWorkspaceRoute("POST", [...document, "ingestion"]), false);
   assert.equal(isWorkspaceRoute("GET", [...document, "reprocess"]), false);
+  assert.equal(isWorkspaceRoute("GET", [...document, "chunking"]), true);
+  assert.equal(
+    isWorkspaceRoute("GET", [...document, "chunk-sets", id, "chunks"]),
+    true,
+  );
+  assert.equal(
+    isWorkspaceRoute("GET", [...document, "chunk-sets", "../", "chunks"]),
+    false,
+  );
+  assert.equal(
+    isWorkspaceRoute("POST", [...document, "chunking", "reprocess"]),
+    true,
+  );
 });
 
 test("invitation secrets stay in the fragment flow and out of sign-in URLs", () => {

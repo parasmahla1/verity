@@ -22,4 +22,19 @@ Verity will measure whether retrieval finds supporting evidence and whether the 
 
 Keep a held-out split isolated from tuning and pin document versions, model versions, index settings, and random seeds where applicable. Report dataset size, annotation assumptions, candidate depth, and the run configuration alongside metrics. Track slice-level performance for exact keywords, paraphrases, multiple sources, contradictions, and insufficient evidence.
 
-This directory currently contains the evaluation design. Datasets, experiment code, and measured results will follow as the pipeline is implemented.
+## Reproduce a chunking comparison
+
+Generate a self-authored two-page PDF from the repository root.
+
+```bash
+uv run --project backend --locked python evaluation/chunking_fixture.py /tmp/verity-chunking-fixture.pdf
+```
+
+Upload that PDF to a test workspace and wait for parsing. Use the workspace ID and document ID to compare both strategies against the same active parsed representation.
+
+```bash
+docker compose exec -T backend python -m app.services.chunking.inspect \
+  --workspace-id WORKSPACE_UUID --document-id DOCUMENT_UUID --compare --format json
+```
+
+The report records the parser library version, representation ID and version, source hash, strategy and tokenizer configuration fingerprints, token counts, source mapping quality, source coverage, overlap, and timing. Use the same representation and configuration for repeat runs. Runtime varies by machine. [Chunking methods and settings](../docs/chunking.md)

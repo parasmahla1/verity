@@ -112,6 +112,7 @@ class JobView(BaseModel):
 
 class ParsedSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    id: UUID
 
     ingestion_job_id: UUID
     parser_name: str
