@@ -70,6 +70,6 @@ The web server receives the public API origin and size and concurrency limits. I
 
 Use `make dev` and `make migrate`, then sign in, open a workspace, and upload a PDF. Upload the same bytes again to check deduplication, rename the original, and download it. Delete it before deleting the workspace. `make smoke` checks the development infrastructure. `make test` runs automated checks.
 
-Set `VERITY_TEST_DATABASE_URL` for isolated PostgreSQL tests. Set `VERITY_TEST_S3_ENDPOINT`, `VERITY_TEST_S3_ACCESS_KEY`, and `VERITY_TEST_S3_SECRET_KEY` for the real MinIO test. Use a test-only MinIO instance. The test creates and removes a randomly named bucket. In GitHub Actions, set the repository variable `VERITY_TEST_MINIO` to `true` to start a dedicated MinIO service for that test.
+Set `VERITY_TEST_DATABASE_URL` for isolated PostgreSQL tests. Set `VERITY_TEST_S3_ENDPOINT`, `VERITY_TEST_S3_ACCESS_KEY`, and `VERITY_TEST_S3_SECRET_KEY` for the real MinIO test. Use a test-only MinIO instance. The test creates and removes a randomly named bucket. CI provisions isolated PostgreSQL, Redis, and MinIO for the broker and storage workflows.
 
-The signature check is preliminary. The library treats every uploaded PDF as untrusted and serves it as an attachment. Malware scanning, sandboxed parsing, full PDF validation, text extraction, and indexing are future work. The ingestion state stays `not_started`.
+The signature check is preliminary. The library treats every uploaded PDF as untrusted and serves it as an attachment. After storage finalization, the PDF enters asynchronous ingestion. Deletion is blocked during an active worker attempt. Malware scanning, a hardened sandbox, and indexing are future work. [Parsing and processing states](ingestion.md)

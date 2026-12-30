@@ -10,9 +10,10 @@ A fluent answer can still omit conflicting evidence or cite a passage that fails
 
 | Available now | Planned |
 | --- | --- |
-| Clerk sign-in and authenticated workspaces with owner, editor, and viewer roles | Tenant-scoped document management and research |
-| Workspace PDF library with private storage, scoped deduplication, and downloads | PDF parsing and evidence highlighting |
-| Versioned API, OpenAPI docs, request IDs, and dependency readiness checks | Asynchronous ingestion, structure-aware chunking, and embeddings |
+| Clerk sign-in and authenticated workspaces with owner, editor, and viewer roles | Cross-document research |
+| Workspace PDF library with private storage, scoped deduplication, and downloads | PDF evidence highlighting |
+| Asynchronous PDF parsing with source coordinates, retries, and reprocessing | Structure-aware chunking and embeddings |
+| Versioned API, OpenAPI docs, request IDs, and dependency readiness checks | Automated retrieval and grounding evaluation |
 | PostgreSQL with a pgvector migration, Redis, and a private MinIO bucket | Hybrid retrieval, Reciprocal Rank Fusion, and cross-encoder reranking |
 | Celery diagnostic task, backend tests, frontend validation, and CI | Cross-document comparison, claim-level grounding, precise citations, PDF highlighting, and abstention |
 | Compose startup and infrastructure smoke checks | Retrieval observability, latency measurements, and RAG benchmarks |
@@ -78,7 +79,7 @@ For standalone Next.js development, also put the Clerk publishable and secret ke
 
 ## Manage PDFs
 
-After signing in, open a workspace's **Documents** page. Owners and editors can upload, rename, or delete PDFs. Viewers can browse and download them. PDFs remain unindexed, and workspaces must be cleared of document records before deletion. The default upload limit is 25 MiB. [Document API, storage lifecycle, and recovery commands](docs/documents.md)
+After signing in, open a workspace's **Documents** page. Owners and editors can upload, rename, reprocess, or delete PDFs. Viewers can browse and download them and inspect processing status. Uploaded PDFs are queued for parsing and remain unindexed. Workspaces must be cleared of document records before deletion. The default upload limit is 25 MiB. [Document API and storage lifecycle](docs/documents.md) · [Ingestion, parser setup, and recovery](docs/ingestion.md)
 
 ## Run the applications independently
 

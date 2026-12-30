@@ -4,10 +4,13 @@ const document = `${workspace}/documents/${UUID}`;
 
 const routes = {
   GET: new RegExp(
-    `^(me|workspaces|${workspace}(?:/members|/invitations|/documents)?|${document}(?:/download)?)$`,
+    `^(me|workspaces|${workspace}(?:/members|/invitations|/documents)?|${document}(?:/download|/ingestion)?)$`,
     "i",
   ),
-  POST: new RegExp(`^(workspaces|${workspace}/(?:leave|invitations))$`, "i"),
+  POST: new RegExp(
+    `^(workspaces|${workspace}/(?:leave|invitations)|${document}/reprocess)$`,
+    "i",
+  ),
   HEAD: new RegExp(`^${document}/download$`, "i"),
   PATCH: new RegExp(`^(${workspace}(?:/members/${UUID})?|${document})$`, "i"),
   DELETE: new RegExp(

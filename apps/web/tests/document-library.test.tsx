@@ -1,5 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -19,7 +24,12 @@ import {
 
 import { DocumentLibrary } from "@/components/documents/library";
 import { ApiHttpError } from "@/lib/api-client";
-import { type Document, type StorageStatus } from "@/lib/documents";
+import {
+  INGESTION_POLL_MS,
+  type Document,
+  type IngestionStatus,
+  type StorageStatus,
+} from "@/lib/documents";
 import { type Role } from "@/lib/workspaces";
 
 const { workspaceApi, uploadPdf, auth } = vi.hoisted(() => ({
@@ -106,7 +116,11 @@ beforeEach(() => {
   auth.userId = "user-alice";
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  focusManager.setFocused(undefined);
+  vi.useRealTimers();
+});
 
 describe("document library", () => {
   it("shows a usable empty state with the configured upload limit", async () => {
@@ -249,11 +263,14 @@ describe("document library", () => {
         return { id: workspaceId, name: "Workspace", role: "viewer" };
       return {
         items: [
-          pdf(
-            workspaceId === one
-              ? "First workspace evidence"
-              : "Second workspace evidence",
-          ),
+          {
+            ...pdf(
+              workspaceId === one
+                ? "First workspace evidence"
+                : "Second workspace evidence",
+            ),
+            ingestion_status: workspaceId === one ? "processing" : "parsed",
+          },
         ],
         has_more: false,
       };
@@ -272,4 +289,141 @@ describe("document library", () => {
       documentCaches.every((query) => query.queryKey[0] === "user-alice"),
     ).toBe(true);
   });
+  it.each([
+    ["pending", null, "Queued"],
+    ["processing", null, "Processing"],
+    ["retry_wait", null, "Retry scheduled"],
+    ["parsed", null, "Parsed · Not indexed"],
+    ["failed", "invalid_pdf", "Processing failed"],
+    ["failed", "ocr_required", "OCR required"],
+  ] as const)(
+    "displays %s ingestion with its real status",
+    async (status, failure, label) => {
+      respond("viewer", [
+        {
+          ...pdf("Evidence"),
+          ingestion_status: status,
+          ingestion_failure_code: failure,
+        },
+      ]);
+      open();
+      const row = (await screen.findByText("Evidence")).closest("li")!;
+      expect(within(row).getByText(`Uploaded · ${label}`)).toBeTruthy();
+    },
+  );
+
+  it("polls while work is active and stops after parsing completes", async () => {
+    let state: IngestionStatus = "pending";
+    focusManager.setFocused(true);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    workspaceApi.mockImplementation(async (path: string) =>
+      path.includes("/documents?")
+        ? {
+            items: [{ ...pdf("Evidence"), ingestion_status: state }],
+            has_more: false,
+          }
+        : { id: one, name: "Workspace", role: "viewer" },
+    );
+    open();
+    expect(await screen.findByText("Uploaded · Queued")).toBeTruthy();
+    state = "processing";
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INGESTION_POLL_MS);
+    });
+    expect(await screen.findByText("Uploaded · Processing")).toBeTruthy();
+    state = "parsed";
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INGESTION_POLL_MS);
+    });
+    expect(
+      await screen.findByText("Uploaded · Parsed · Not indexed"),
+    ).toBeTruthy();
+    const reads = workspaceApi.mock.calls.filter(([path]) =>
+      path.includes("/documents?"),
+    ).length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INGESTION_POLL_MS * 3);
+    });
+    expect(
+      workspaceApi.mock.calls.filter(([path]) => path.includes("/documents?")),
+    ).toHaveLength(reads);
+  });
+
+  it.each(["viewer", "editor", "owner"] as const)(
+    "%s sees a previous successful parse with role-appropriate reprocessing",
+    async (role) => {
+      let state: IngestionStatus = "failed";
+      const userStatus = () => ({
+        ingestion_status: state,
+        latest_job: {
+          id: "new-job",
+          parser_name: "pymupdf",
+          parser_version: "2.3",
+          attempt_count: 1,
+          max_attempts: 3,
+          failure_code: "invalid_pdf",
+          failure_message: "The PDF is damaged or cannot be read.",
+        },
+        parsed: {
+          ingestion_job_id: "old-job",
+          parser_name: "pymupdf",
+          parser_version: "2.3",
+          page_count: 3,
+          element_count: 6,
+          character_count: 1000,
+        },
+      });
+      workspaceApi.mockImplementation(async (path: string, options) => {
+        if (path.endsWith("/reprocess")) {
+          expect(options?.method).toBe("POST");
+          state = "pending";
+          return userStatus();
+        }
+        if (path.endsWith("/ingestion")) return userStatus();
+        if (path.includes("/documents?"))
+          return {
+            items: [{ ...pdf("Evidence"), ingestion_status: state }],
+            has_more: false,
+          };
+        return { id: one, name: "Workspace", role };
+      });
+      open();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Processing details for Evidence",
+        }),
+      );
+      expect(
+        await screen.findByText("Previous successful parse remains available"),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(/3 pages · 6 elements · 1000 characters/),
+      ).toBeTruthy();
+      const button = screen.queryByRole("button", { name: "Reprocess" });
+      if (role === "viewer") {
+        expect(button).toBeNull();
+      } else {
+        fireEvent.click(button!);
+        await waitFor(() =>
+          expect(
+            workspaceApi.mock.calls.some(([path]) =>
+              path.endsWith("/reprocess"),
+            ),
+          ).toBe(true),
+        );
+        const dialog = within(screen.getByRole("dialog"));
+        expect(await dialog.findByText("Queued")).toBeTruthy();
+        expect(
+          dialog.getByText("Previous successful parse remains available"),
+        ).toBeTruthy();
+        expect(
+          (
+            dialog.getByRole("button", {
+              name: "Reprocess",
+            }) as HTMLButtonElement
+          ).disabled,
+        ).toBe(true);
+      }
+    },
+  );
 });

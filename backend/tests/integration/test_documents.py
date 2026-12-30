@@ -123,7 +123,7 @@ def test_lifecycle_search_dedup_and_workspace_deletion(api, database, storage):
     created = upload(api, path, filename="Résumé.pdf")
     assert created.status_code == 201, created.text
     data = created.json()
-    assert data["ingestion_status"] == "not_started" and data["storage_status"] == "uploaded"
+    assert data["ingestion_status"] == "pending" and data["storage_status"] == "uploaded"
     assert data["size_bytes"] == len(PDF) and data["uploaded_at"]
     assert not {"storage_key", "content_hash"} & data.keys()
     uri = f"{path}/documents/{data['id']}"
@@ -241,6 +241,7 @@ def test_concurrent_upload_and_recovery_do_not_interfere(api, database, storage,
                 row.id,
                 row.content_hash,
                 datetime.now(UTC) + timedelta(seconds=1),
+                api.app.state.settings,
             )
             assert outcome == "active"
             conflict = executor.submit(upload, api, path).result(timeout=10)
@@ -253,7 +254,7 @@ def test_concurrent_upload_and_recovery_do_not_interfere(api, database, storage,
     assert storage.puts == len(storage.objects) == 1
 
 
-def recover(database, storage, row):
+def recover(api, database, storage, row):
     return lifecycle.reconcile_document(
         database[1],
         storage,
@@ -261,6 +262,7 @@ def recover(database, storage, row):
         row.id,
         row.content_hash,
         datetime.now(UTC) + timedelta(seconds=1),
+        api.app.state.settings,
     )
 
 
@@ -274,7 +276,7 @@ def test_storage_failures_keep_reservations_recoverable(api, database, storage):
     assert not storage.objects
     assert request(api, "GET", uri + "/download").status_code == 409
     assert request(api, "DELETE", path).status_code == 409
-    assert recover(database, storage, row) == "upload_missing"
+    assert recover(api, database, storage, row) == "upload_missing"
 
     storage.fail_upload = False
     assert upload(api, path).json()["id"] == str(row.id)
@@ -284,8 +286,8 @@ def test_storage_failures_keep_reservations_recoverable(api, database, storage):
     assert request(api, "GET", uri + "/download").status_code == 409
     assert request(api, "DELETE", path).status_code == 409
     storage.fail_delete = False
-    assert recover(database, storage, row) == "removed"
-    assert recover(database, storage, row) == "skipped"
+    assert recover(api, database, storage, row) == "removed"
+    assert recover(api, database, storage, row) == "skipped"
     assert not storage.objects
     assert request(api, "DELETE", path).status_code == 204
 
@@ -298,8 +300,8 @@ def test_uncertain_upload_and_missing_object_deletion(api, database, storage):
     uri = f"{path}/documents/{row.id}"
     assert storage.objects[row.storage_key] == PDF
     assert request(api, "GET", uri + "/download").status_code == 409
-    assert recover(database, storage, row) == "finalized"
-    assert recover(database, storage, row) == "skipped"
+    assert recover(api, database, storage, row) == "finalized"
+    assert recover(api, database, storage, row) == "skipped"
     assert request(api, "GET", uri + "/download").content == PDF
     storage.objects.clear()
     assert request(api, "GET", uri + "/download").status_code == 503
@@ -331,7 +333,7 @@ def test_database_failure_before_and_after_upload(api, database, storage, monkey
     assert row.storage_status == StorageStatus.UPLOADING
     assert row.storage_key in storage.objects
     assert request(api, "DELETE", path).status_code == 409
-    assert recover(database, storage, row) == "finalized"
+    assert recover(api, database, storage, row) == "finalized"
 
 
 def test_database_failure_after_storage_deletion(api, database, storage):
@@ -351,8 +353,8 @@ def test_database_failure_after_storage_deletion(api, database, storage):
         event.remove(Session, "before_flush", fail_delete)
     assert not storage.objects
     assert record(database).storage_status == StorageStatus.DELETING
-    assert recover(database, storage, row) == "removed"
-    assert recover(database, storage, row) == "skipped"
+    assert recover(api, database, storage, row) == "removed"
+    assert recover(api, database, storage, row) == "skipped"
 
 
 def test_storage_constraints_from_postgresql(api, database, storage):

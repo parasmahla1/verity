@@ -99,7 +99,9 @@ async function jsonRoute(
   const options: JsonRequest = { method };
   if (
     method === "PATCH" ||
-    (method === "POST" && !resource.endsWith("/leave"))
+    (method === "POST" &&
+      !resource.endsWith("/leave") &&
+      !resource.endsWith("/reprocess"))
   ) {
     try {
       options.body = (await request.json()) as JsonValue;
@@ -122,7 +124,11 @@ async function jsonRoute(
   return data === undefined
     ? new NextResponse(null, { status: 204, headers: cacheHeaders })
     : NextResponse.json(data, {
-        status: method === "POST" ? 201 : 200,
+        status: resource.endsWith("/reprocess")
+          ? 202
+          : method === "POST"
+            ? 201
+            : 200,
         headers: cacheHeaders,
       });
 }

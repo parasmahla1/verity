@@ -22,6 +22,15 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      redis:
+        image: redis:7.4.9-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -35,9 +44,8 @@ jobs:
       - run: uv sync --project backend --locked
       - run: uv run --project backend --locked ruff check backend infrastructure/docker/smoke.py
       - run: uv run --project backend --locked ruff format --check backend infrastructure/docker/smoke.py
-      - run: uv run --project backend --locked pytest backend -m "not integration"
+      - run: uv run --project backend --locked pytest backend -m "not integration and not docling"
       - name: Start isolated MinIO
-        if: vars.VERITY_TEST_MINIO == 'true'
         run: |
           docker build -f infrastructure/docker/minio.Dockerfile -t verity-ci-minio infrastructure/docker
           docker run -d --rm --name verity-ci-minio -p 127.0.0.1::9000 \
@@ -56,8 +64,9 @@ jobs:
       - run: uv run --project backend --locked pytest backend -m integration
         env:
           VERITY_TEST_DATABASE_URL: postgresql+psycopg://verity_test:ci-only-test-password@127.0.0.1:${{ job.services.postgres.ports[5432] }}/verity_ci
+          VERITY_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
       - name: Stop isolated MinIO
-        if: always() && vars.VERITY_TEST_MINIO == 'true'
+        if: always()
         run: docker stop verity-ci-minio || true
 
   frontend:

@@ -42,7 +42,7 @@ class Settings(BaseSettings):
 
     celery_broker_url: RedisDsn
     celery_result_backend: RedisDsn | None = None
-    celery_concurrency: int = Field(default=2, ge=1)
+    celery_concurrency: int = Field(default=1, ge=1)
     celery_task_soft_time_limit: int = Field(default=25, ge=1)
     celery_task_time_limit: int = Field(default=30, ge=2)
 
@@ -56,6 +56,19 @@ class Settings(BaseSettings):
     document_upload_concurrency: int = Field(default=3, ge=1, le=16)
     storage_operation_timeout: float = Field(default=10, gt=0, le=120)
     document_recovery_min_age_seconds: int = Field(default=300, ge=1, le=86400)
+    document_parser_provider: Literal["pymupdf", "docling"] = "pymupdf"
+    docling_artifacts_path: Path | None = None
+    document_max_pages: int = Field(default=100, ge=1, le=300)
+    document_max_extracted_characters: int = Field(default=500_000, ge=1, le=3_000_000)
+    document_max_elements: int = Field(default=5000, ge=1, le=30_000)
+    document_parse_timeout_seconds: int = Field(default=60, ge=1, le=300)
+    document_parse_memory_mib: int = Field(default=1024, ge=128, le=16384)
+    ingestion_max_attempts: int = Field(default=3, ge=1, le=10)
+    ingestion_retry_base_seconds: int = Field(default=10, ge=1, le=300)
+    ingestion_task_soft_seconds: int = Field(default=100, ge=2, le=900)
+    ingestion_task_hard_seconds: int = Field(default=120, ge=3, le=1000)
+    ingestion_lease_seconds: int = Field(default=150, ge=4, le=3600)
+    ingestion_dispatch_interval_seconds: int = Field(default=3, ge=1, le=60)
 
     @field_validator("database_url")
     @classmethod
@@ -97,4 +110,13 @@ class Settings(BaseSettings):
             raise ValueError("Provide both S3 credential settings or omit both")
         if self.celery_task_soft_time_limit >= self.celery_task_time_limit:
             raise ValueError("The Celery soft time limit must be below the hard time limit")
+        if not (
+            self.document_parse_timeout_seconds
+            < self.ingestion_task_soft_seconds
+            < self.ingestion_task_hard_seconds
+            < self.ingestion_lease_seconds
+        ):
+            raise ValueError("Set parsing timeout < ingestion soft limit < hard limit < lease")
+        if self.document_parser_provider == "docling" and self.docling_artifacts_path is None:
+            raise ValueError("Set DOCLING_ARTIFACTS_PATH to preinstalled local model files")
         return self

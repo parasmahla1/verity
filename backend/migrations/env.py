@@ -4,8 +4,10 @@ from sqlalchemy import Connection
 from app.core.config import Settings
 from app.db.session import create_database_engine
 from app.models.documents import Document
+from app.models.ingestion import IngestionJob
 
-metadata = Document.metadata
+assert Document.metadata is IngestionJob.metadata
+metadata = IngestionJob.metadata
 
 
 def run_migrations() -> None:

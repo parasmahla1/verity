@@ -16,11 +16,22 @@ def create_celery_app(settings: Settings) -> Celery:
         task_ignore_result=True,
         result_expires=300,
         worker_concurrency=settings.celery_concurrency,
+        worker_prefetch_multiplier=1,
+        broker_transport_options={
+            "socket_connect_timeout": 3,
+            "socket_timeout": 3,
+            "visibility_timeout": settings.ingestion_lease_seconds * 2,
+        },
+        task_annotations={
+            "verity.ingest_document": {
+                "soft_time_limit": settings.ingestion_task_soft_seconds,
+                "time_limit": settings.ingestion_task_hard_seconds,
+            },
+        },
         task_soft_time_limit=settings.celery_task_soft_time_limit,
         task_time_limit=settings.celery_task_time_limit,
         broker_connection_retry_on_startup=True,
         broker_connection_timeout=3,
-        broker_transport_options={"socket_connect_timeout": 3, "socket_timeout": 3},
         redis_socket_connect_timeout=3,
         redis_socket_timeout=3,
         redis_retry_on_timeout=False,

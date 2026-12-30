@@ -16,6 +16,7 @@ from app.models.workspaces import User
 from app.repositories import documents as repo
 from app.schemas.documents import DocumentPage, DocumentView
 from app.services.documents.uploads import ValidatedUpload
+from app.services.ingestion.jobs import document_lock, prepare_deletion, queue_document
 from app.services.storage import PDF_TYPE, ObjectMetadata, S3Storage, StorageError
 from app.services.workspaces import require_access
 
@@ -121,11 +122,12 @@ def metadata_matches(document: Document, metadata: ObjectMetadata | None) -> boo
     )
 
 
-def finalize_upload(db: Session, document: Document) -> DocumentView:
+def finalize_upload(db: Session, document: Document, settings: Settings) -> DocumentView:
     document.storage_status = StorageStatus.UPLOADED
     document.failure_code = None
     document.uploaded_at = datetime.now(UTC)
     db.flush()
+    queue_document(db, document, settings, document.uploaded_by)
     return DocumentView.model_validate(document)
 
 
@@ -192,7 +194,7 @@ def upload_document(
         try:
             with work.begin():
                 if failure is None:
-                    return finalize_upload(work, document)
+                    return finalize_upload(work, document, settings)
                 document.storage_status = StorageStatus.UPLOAD_FAILED
                 document.failure_code = failure
         except SQLAlchemyError:
@@ -258,7 +260,11 @@ def delete_document(
             raise busy()
         with work.begin():
             require_access(work, workspace_id, user, Permission.DOCUMENTS_DELETE, write=True)
-            document = require_document(work, workspace_id, document_id)
+            document = document_lock(work, workspace_id, document_id)
+            if not document:
+                raise ApplicationError(
+                    404, "document_not_found", "Document not found in this workspace."
+                )
             if document.storage_status == StorageStatus.UPLOADING:
                 raise ApplicationError(
                     409, "upload_incomplete", "Resolve the incomplete upload before deleting."
@@ -273,6 +279,7 @@ def delete_document(
                     "upload_settling",
                     "Wait for storage to settle before deleting this failed upload.",
                 )
+            prepare_deletion(work, document)
             document.storage_status = StorageStatus.DELETING
             document.failure_code = None
         finish_delete(work, storage, document)
@@ -289,6 +296,7 @@ def reconcile_document(
     document_id: UUID,
     digest: str,
     cutoff: datetime,
+    settings: Settings,
 ) -> str:
     with operation(engine, workspace_id, digest) as db:
         if db is None:
@@ -312,7 +320,7 @@ def reconcile_document(
 
         with db.begin():
             if metadata_matches(document, metadata):
-                finalize_upload(db, document)
+                finalize_upload(db, document, settings)
                 return "finalized"
             document.storage_status = StorageStatus.UPLOAD_FAILED
             document.failure_code = UPLOAD_MISSING if metadata is None else UPLOAD_MISMATCH

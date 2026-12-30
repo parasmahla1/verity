@@ -11,19 +11,24 @@ flowchart LR
     API --> Redis[(Redis)]
     Web --> Clerk[Clerk]
     API --> Clerk
+    DB --> Dispatcher[Ingestion dispatcher]
+    Dispatcher --> Redis
     Redis <--> Worker[Celery worker]
+    Worker --> DB
+    Worker --> S3
 ```
 
 | Component | Responsibility |
 | --- | --- |
 | Next.js | Render the interface, manage Clerk sessions, and forward bearer tokens to FastAPI from same-origin server routes. |
 | FastAPI | Own the HTTP contract, request correlation, error responses, settings, and infrastructure lifecycles. Organize product logic in application services as domains are introduced. |
+| Ingestion dispatcher | Recover expired claims and publish eligible job IDs from PostgreSQL to Redis. |
 | Celery worker | Run background jobs using the same Python package as the API. The diagnostic task exercises dispatch, worker execution, and result retrieval. |
 | PostgreSQL | Own user, workspace, membership, invitation, and document state, plus future vector indexes. Apply schema changes via Alembic. |
 | Redis | Carry queued Celery tasks and diagnostic results in separate logical databases. Future caching can use a distinct configuration. |
 | S3-compatible storage | Hold original PDFs in private buckets. Local MinIO starts with an authenticated bucket initializer and private defaults. |
 
-The API and worker are two processes in one application boundary. The API translates HTTP requests into application operations. Services encapsulate business rules, and repositories will encapsulate persistence once domain models exist. The SQLAlchemy session dependency closes each session and leaves transaction ownership with the application operation.
+The API, worker, and dispatcher run as separate processes within the same application boundary. The API translates HTTP requests into application operations. Services encapsulate business rules, and repositories encapsulate persistence. The SQLAlchemy session dependency closes each session and leaves transaction ownership with the application operation.
 
 The liveness probe depends on the running API process. Readiness checks PostgreSQL, Redis, and authenticated access to the configured S3 bucket concurrently. Driver timeouts bound normal failures and a three-second response deadline caps waiting. Concurrent requests share pending probes to limit work during outages. The API logs structured request metadata and dependency error types, and returns coarse health states and correlation IDs to the client. Bucket privacy is enforced by local provisioning defaults and checked by the Compose smoke test.
 
@@ -35,16 +40,11 @@ Clerk manages authentication and verified email identities. FastAPI validates Cl
 
 The document library stores original PDFs under server-generated workspace and document keys. A durable PostgreSQL reservation and a per-content advisory lock coordinate each upload or deletion. Database transactions end before storage I/O. Uploaded files become downloadable after S3 metadata verification and database finalization. Interrupted operations remain visible until retried or reconciled, and pending document records block workspace deletion. [Document management and recovery](documents.md)
 
-## Planned document ingestion
+## Document ingestion
 
-1. Authorize the workspace operation and record document and version metadata in PostgreSQL.
-2. Store source bytes in a private object key scoped to that workspace and document version.
-3. Enqueue an ingestion job after the document record is durable.
-4. Validate and parse untrusted content in the worker, retaining page, section, and bounding-box information when available.
-5. Chunk by document structure, store positions and provenance, generate embeddings, and index the applicable text and vectors.
-6. Publish processing state only after the relevant writes succeed. Give each processing stage an idempotent identity so retries can resume without duplicating records.
+The upload transaction records a pending ingestion job alongside successful storage finalization. A dispatcher polls PostgreSQL, recovers expired attempts, and publishes job IDs to Celery. The worker claims a lease, retrieves the private PDF, validates its checksum, and parses it in a resource-bounded child process. The final transaction publishes text, structure and source coordinates together with the terminal job state. [Ingestion lifecycle, coordinates, and parser configuration](ingestion.md)
 
-Tenant enforcement must cover API entry points, persistence queries, worker jobs, object access, and retrieval. Treat document content as untrusted data throughout parsing and model-facing steps.
+Future ingestion stages can use the active parsed representation to produce chunks and indexes. Tenant enforcement covers API entry points, persistence, jobs, object access, and future retrieval.
 
 ## Planned retrieval and grounding
 

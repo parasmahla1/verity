@@ -30,7 +30,7 @@ def main() -> int:
         ):
             try:
                 outcome = reconcile_document(
-                    engine, storage, workspace_id, document_id, digest, cutoff
+                    engine, storage, workspace_id, document_id, digest, cutoff, settings
                 )
             except (ApplicationError, SQLAlchemyError, StorageError):
                 outcome = "unconfirmed"

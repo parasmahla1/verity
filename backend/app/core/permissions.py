@@ -15,6 +15,7 @@ class Permission(StrEnum):
     DOCUMENTS_READ = "documents:read"
     DOCUMENTS_UPLOAD = "documents:upload"
     DOCUMENTS_UPDATE = "documents:update"
+    DOCUMENTS_REPROCESS = "documents:reprocess"
     DOCUMENTS_DELETE = "documents:delete"
     DOCUMENTS_DOWNLOAD = "documents:download"
 
@@ -30,6 +31,11 @@ _READ = frozenset(
 PERMISSIONS = {
     Role.OWNER: frozenset(Permission),
     Role.EDITOR: _READ
-    | {Permission.DOCUMENTS_UPLOAD, Permission.DOCUMENTS_UPDATE, Permission.DOCUMENTS_DELETE},
+    | {
+        Permission.DOCUMENTS_UPLOAD,
+        Permission.DOCUMENTS_UPDATE,
+        Permission.DOCUMENTS_DELETE,
+        Permission.DOCUMENTS_REPROCESS,
+    },
     Role.VIEWER: _READ,
 }

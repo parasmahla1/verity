@@ -21,6 +21,7 @@ Ordinary workspace requests verify signed sessions locally. A previously issued 
 | Leave workspace |  | Yes | Yes |
 | List, inspect, and download workspace documents | Yes | Yes | Yes |
 | Upload, rename, and remove workspace documents | Yes | Yes |  |
+| Reprocess workspace documents | Yes | Yes |  |
 
 The API resolves membership before access and gets roles from the database. Missing or inaccessible resources return HTTP 404. Workspace members without an operation's permission receive HTTP 403. Queries for members and invitations include the authorized workspace ID. Client-side role checks control UI visibility.
 

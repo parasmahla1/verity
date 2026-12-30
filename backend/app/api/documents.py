@@ -16,8 +16,10 @@ from app.core.permissions import Permission
 from app.db.session import DatabaseSession
 from app.models.documents import StorageStatus
 from app.schemas.documents import DocumentPage, DocumentRename, DocumentView
+from app.schemas.ingestion import IngestionView
 from app.services.documents import lifecycle
 from app.services.documents.uploads import pdf_part, validate_pdf
+from app.services.ingestion.jobs import document_lock, ingestion_view, queue_document
 from app.services.storage import PDF_TYPE, S3Storage, StorageError
 from app.services.workspaces import require_access
 
@@ -178,3 +180,27 @@ def download(
         headers,
         request.state.request_id,
     )
+
+
+@router.get("/{document_id}/ingestion")
+def ingestion_status(
+    workspace_id: UUID, document_id: UUID, db: DatabaseSession, user: CurrentUser
+) -> IngestionView:
+    with db.begin():
+        require_access(db, workspace_id, user, Permission.DOCUMENTS_READ)
+        return ingestion_view(db, workspace_id, document_id)
+
+
+@router.post("/{document_id}/reprocess", status_code=202)
+def reprocess(
+    workspace_id: UUID, document_id: UUID, request: Request, db: DatabaseSession, user: CurrentUser
+) -> IngestionView:
+    with db.begin():
+        require_access(db, workspace_id, user, Permission.DOCUMENTS_REPROCESS, write=True)
+        current = document_lock(db, workspace_id, document_id)
+        if current is None:
+            raise ApplicationError(
+                404, "document_not_found", "Document not found in this workspace."
+            )
+        queue_document(db, current, request.app.state.settings, user.id)
+        return ingestion_view(db, workspace_id, document_id)

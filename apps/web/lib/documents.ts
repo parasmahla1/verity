@@ -4,6 +4,57 @@ import { keys, type Role } from "@/lib/workspaces";
 export type StorageStatus =
   "uploading" | "uploaded" | "upload_failed" | "deleting" | "delete_failed";
 
+export type IngestionStatus =
+  "not_started" | "pending" | "processing" | "retry_wait" | "parsed" | "failed";
+
+export type IngestionDetails = {
+  ingestion_status: IngestionStatus;
+  latest_job: {
+    id: string;
+    parser_name: string;
+    parser_version: string;
+    attempt_count: number;
+    max_attempts: number;
+    started_at: string | null;
+    completed_at: string | null;
+    available_at: string;
+    failure_code: string | null;
+    failure_message: string | null;
+  } | null;
+  parsed: {
+    ingestion_job_id: string;
+    parser_name: string;
+    parser_version: string;
+    page_count: number;
+    element_count: number;
+    character_count: number;
+    created_at: string;
+  } | null;
+};
+
+export function ingestionActive(status: IngestionStatus) {
+  return (
+    status === "pending" || status === "processing" || status === "retry_wait"
+  );
+}
+
+export function ingestionLabel(
+  status: IngestionStatus,
+  failure?: string | null,
+) {
+  if (status === "failed" && failure === "ocr_required") return "OCR required";
+  return {
+    not_started: "Not indexed",
+    pending: "Queued",
+    processing: "Processing",
+    retry_wait: "Retry scheduled",
+    parsed: "Parsed · Not indexed",
+    failed: "Processing failed",
+  }[status];
+}
+
+export const INGESTION_POLL_MS = 4000;
+
 export type Document = {
   id: string;
   name: string;
@@ -11,7 +62,8 @@ export type Document = {
   content_type: "application/pdf";
   size_bytes: number;
   storage_status: StorageStatus;
-  ingestion_status: "not_started";
+  ingestion_status: IngestionStatus;
+  ingestion_failure_code?: string | null;
   failure_code: string | null;
   created_at: string;
   updated_at: string;
@@ -50,6 +102,7 @@ export function documentKeys(user: string, workspace: string) {
     list: (query: string, page: number, status: string) =>
       [...root, "list", { query, page, status }] as const,
     item: (id: string) => [...root, "item", id] as const,
+    ingestion: (id: string) => [...root, "ingestion", id] as const,
   };
 }
 

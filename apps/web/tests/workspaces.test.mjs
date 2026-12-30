@@ -41,6 +41,11 @@ test("the authenticated proxy permits workspace operations and blocks arbitrary 
   assert.equal(isWorkspaceRoute("GET", ["workspaces", `${id}/members`]), false);
   assert.equal(isWorkspaceRoute("POST", ["invitations", "accept"]), false);
   assert.equal(isWorkspaceRoute("HEAD", ["me"]), false);
+  const document = ["workspaces", id, "documents", id];
+  assert.equal(isWorkspaceRoute("GET", [...document, "ingestion"]), true);
+  assert.equal(isWorkspaceRoute("POST", [...document, "reprocess"]), true);
+  assert.equal(isWorkspaceRoute("POST", [...document, "ingestion"]), false);
+  assert.equal(isWorkspaceRoute("GET", [...document, "reprocess"]), false);
 });
 
 test("invitation secrets stay in the fragment flow and out of sign-in URLs", () => {

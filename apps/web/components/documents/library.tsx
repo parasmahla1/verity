@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 
+import { ProcessingDetails } from "@/components/documents/processing";
 import { DocumentUploads } from "@/components/documents/uploads";
 import {
   Button,
@@ -15,6 +16,9 @@ import {
   canManageDocuments,
   documentKeys,
   formatSize,
+  ingestionActive,
+  ingestionLabel,
+  INGESTION_POLL_MS,
   storageLabels,
   type Document,
   type DocumentPage,
@@ -60,6 +64,8 @@ function Library({
   const [action, setAction] = useState<DocumentAction | null>(null);
   const [downloadError, setDownloadError] = useState<Error | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [details, setDetails] = useState<Document | null>(null);
+  const detailsDialog = useRef<HTMLDialogElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const cache = useQueryClient();
   const keys = documentKeys(user, workspace.id);
@@ -69,8 +75,14 @@ function Library({
   if (query) params.set("q", query);
   if (status) params.set("storage_status", status);
 
-  const documents = useQuery({
+  const documents = useQuery<DocumentPage>({
     queryKey: keys.list(query, page, status),
+    refetchInterval: (result) =>
+      result.state.data?.items.some((item) =>
+        ingestionActive(item.ingestion_status),
+      )
+        ? INGESTION_POLL_MS
+        : false,
     queryFn: ({ signal }) =>
       workspaceApi<DocumentPage>(`${path}?${params}`, { signal }),
   });
@@ -212,10 +224,22 @@ function Library({
               </p>
               <p className="text-sm text-muted-foreground">
                 {storageLabels[document.storage_status]}
-                {document.storage_status === "uploaded" && " · Not indexed"}
+                {document.storage_status === "uploaded" &&
+                  ` · ${ingestionLabel(document.ingestion_status, document.ingestion_failure_code)}`}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {document.storage_status === "uploaded" && (
+                <Button
+                  aria-label={`Processing details for ${document.name}`}
+                  onClick={() => {
+                    setDetails(document);
+                    detailsDialog.current?.showModal();
+                  }}
+                >
+                  Processing details
+                </Button>
+              )}
               {document.storage_status === "uploaded" && (
                 <Button
                   aria-label={`Download ${document.name}`}
@@ -236,6 +260,7 @@ function Library({
               {canManage && document.storage_status !== "uploading" && (
                 <Button
                   aria-label={`Delete ${document.name}`}
+                  disabled={document.ingestion_status === "processing"}
                   onClick={() => open({ kind: "delete", document })}
                 >
                   {document.storage_status === "delete_failed" ||
@@ -327,6 +352,23 @@ function Library({
               </Button>
             </div>
           </form>
+        )}
+      </dialog>
+      <dialog
+        ref={detailsDialog}
+        onClose={() => setDetails(null)}
+        aria-labelledby="processing-heading"
+        className="m-auto w-[min(34rem,calc(100%-2rem))] rounded-lg border bg-card p-5 text-card-foreground backdrop:bg-black/40"
+      >
+        {details && (
+          <ProcessingDetails
+            key={details.id}
+            workspaceId={workspace.id}
+            document={details}
+            user={user}
+            canManage={canManage}
+            close={() => detailsDialog.current?.close()}
+          />
         )}
       </dialog>
     </div>

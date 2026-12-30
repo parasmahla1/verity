@@ -34,9 +34,47 @@ def postgres():
                 command.upgrade(alembic, "0001_enable_vector")
                 assert conn.scalar(text("SELECT to_regclass('workspaces')")) is None
                 conn.rollback()
+                command.upgrade(alembic, "0003_documents")
+                legacy = {
+                    "user": uuid4(),
+                    "workspace": uuid4(),
+                    "id": uuid4(),
+                    "key": "legacy-fixture.pdf",
+                    "hash": "1" * 64,
+                }
+                conn.execute(
+                    text("INSERT INTO users (id, clerk_user_id) VALUES (:user, 'legacy-test')"),
+                    legacy,
+                )
+                conn.execute(
+                    text("""
+                        INSERT INTO workspaces (id, name, created_by)
+                        VALUES (:workspace, 'Legacy workspace', :user)
+                    """),
+                    legacy,
+                )
+                conn.execute(
+                    text("""
+                        INSERT INTO documents (id, workspace_id, uploaded_by, name,
+                            original_filename, storage_key, content_type, size_bytes, content_hash,
+                            storage_status, ingestion_status, uploaded_at)
+                        VALUES (:id, :workspace, :user, 'Legacy', 'legacy.pdf', :key,
+                            'application/pdf', 120, :hash, 'uploaded', 'not_started', now())
+                    """),
+                    legacy,
+                )
+                conn.commit()
                 command.upgrade(alembic, "head")
                 command.check(alembic)
                 assert conn.scalar(text("SELECT '[1,2,3]'::vector::text")) == "[1,2,3]"
+                assert conn.execute(
+                    text("""
+                        SELECT storage_key, content_hash, storage_status, ingestion_status
+                        FROM documents WHERE id = :id AND workspace_id = :workspace
+                    """),
+                    legacy,
+                ).one() == (legacy["key"], legacy["hash"], "uploaded", "not_started")
+                assert conn.scalar(text("SELECT count(*) FROM ingestion_jobs")) == 0
             yield database.render_as_string(hide_password=False), engine
         finally:
             engine.dispose()
@@ -48,6 +86,9 @@ def database(postgres):
     url, engine = postgres
     with engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE documents, workspace_invitations, workspace_members, workspaces, users")
+            text(
+                "TRUNCATE parsed_elements, parsed_pages, parsed_documents, ingestion_jobs, "
+                "documents, workspace_invitations, workspace_members, workspaces, users"
+            )
         )
     return url, engine

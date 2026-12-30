@@ -18,6 +18,11 @@ class StorageStatus(StrEnum):
 
 class IngestionStatus(StrEnum):
     NOT_STARTED = "not_started"
+    PENDING = "pending"
+    PROCESSING = "processing"
+    RETRY_WAIT = "retry_wait"
+    PARSED = "parsed"
+    FAILED = "failed"
 
 
 class Document(Timestamps, Base):
@@ -32,7 +37,12 @@ class Document(Timestamps, Base):
             "'deleting', 'delete_failed')",
             name="ck_documents_storage_status",
         ),
-        CheckConstraint("ingestion_status = 'not_started'", name="ck_documents_ingestion_status"),
+        CheckConstraint(
+            "ingestion_status IN ('not_started','pending','processing',"
+            "'retry_wait','parsed','failed')",
+            name="ck_documents_ingestion_status",
+        ),
+        UniqueConstraint("workspace_id", "id", name="uq_documents_workspace_id"),
         CheckConstraint(
             "storage_status <> 'uploaded' OR uploaded_at IS NOT NULL",
             name="ck_documents_uploaded_at",
@@ -52,5 +62,6 @@ class Document(Timestamps, Base):
     content_hash: Mapped[str] = mapped_column(String(64))
     storage_status: Mapped[str] = mapped_column(String(20))
     ingestion_status: Mapped[str] = mapped_column(String(20), default=IngestionStatus.NOT_STARTED)
+    ingestion_failure_code: Mapped[str | None] = mapped_column(String(64))
     failure_code: Mapped[str | None] = mapped_column(String(64))
     uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

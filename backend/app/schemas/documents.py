@@ -34,6 +34,7 @@ class DocumentView(BaseModel):
     size_bytes: int
     storage_status: StorageStatus
     ingestion_status: IngestionStatus
+    ingestion_failure_code: str | None
     failure_code: str | None
     created_at: datetime
     updated_at: datetime
