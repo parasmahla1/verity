@@ -26,6 +26,7 @@ from app.api.errors import (
     handle_validation_error,
 )
 from app.api.health import router as health_router
+from app.api.indexing import router as indexing_router
 from app.api.workspaces import router as workspace_router
 from app.core.config import Settings
 from app.core.exceptions import ApplicationError
@@ -85,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(workspace_router, prefix="/api/v1")
     app.include_router(documents_router, prefix="/api/v1")
     app.include_router(chunks_router, prefix="/api/v1")
+    app.include_router(indexing_router, prefix="/api/v1")
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.add_exception_handler(ApplicationError, handle_application_error)

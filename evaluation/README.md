@@ -38,3 +38,14 @@ docker compose exec -T backend python -m app.services.chunking.inspect \
 ```
 
 The report records the parser library version, representation ID and version, source hash, strategy and tokenizer configuration fingerprints, token counts, source mapping quality, source coverage, overlap, and timing. Use the same representation and configuration for repeat runs. Runtime varies by machine. [Chunking methods and settings](../docs/chunking.md)
+
+## Reproduce an embedding performance comparison
+
+Use the synthetic PDF above and wait for its two BGE-native chunk sets. Run the benchmark in the worker image after installing the model.
+
+```bash
+docker compose exec -T embedding-worker python -m app.services.embeddings.benchmark \
+  --workspace-id WORKSPACE_UUID --document-id DOCUMENT_UUID --batch-size 1 --batch-size 8
+```
+
+The report includes the pinned profile, native chunk configurations, device and library versions, model loading, token validation, inference time, throughput and cache hits. Each batch size starts with an empty in-process cache and immediately repeats the same inputs with that cache populated. Later runs can use the already-loaded model. Persisted indexing metrics on the API record real database cache hits and insertion time. Neither experiment measures retrieval relevance.

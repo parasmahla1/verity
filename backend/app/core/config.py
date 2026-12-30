@@ -82,6 +82,18 @@ class Settings(BaseSettings):
     chunk_retry_base_seconds: int = Field(default=10, ge=1, le=300)
     chunk_execution_lease_seconds: int = Field(default=90, ge=13, le=3600)
 
+    embedding_enabled: bool = True
+    embedding_batch_size: int = Field(default=16, ge=1, le=32)
+    embedding_batch_tokens: int = Field(default=8192, ge=512, le=16384)
+    embedding_max_chunks: int = Field(default=5000, ge=1, le=5000)
+    embedding_timeout_seconds: int = Field(default=300, ge=5, le=900)
+    embedding_lease_seconds: int = Field(default=360, ge=16, le=1800)
+    embedding_max_attempts: int = Field(default=3, ge=1, le=10)
+    embedding_retry_base_seconds: int = Field(default=10, ge=1, le=300)
+    embedding_worker_concurrency: int = Field(default=1, ge=1, le=2)
+    embedding_cpu_threads: int = Field(default=2, ge=1, le=8)
+    embedding_chunk_tokens: int = Field(default=480, ge=65, le=512)
+
     @field_validator("database_url")
     @classmethod
     def use_psycopg(cls, value: PostgresDsn) -> PostgresDsn:
@@ -136,6 +148,8 @@ class Settings(BaseSettings):
             raise ValueError("Require chunk overlap < target <= maximum and minimum <= target")
         if self.chunk_process_timeout_seconds + 10 >= self.chunk_execution_lease_seconds:
             raise ValueError("Chunk execution lease must exceed the hard task time limit")
+        if self.embedding_timeout_seconds + 10 >= self.embedding_lease_seconds:
+            raise ValueError("Embedding execution lease must exceed the hard task limit")
         if self.document_parser_provider == "docling" and self.docling_artifacts_path is None:
             raise ValueError("Set DOCLING_ARTIFACTS_PATH to preinstalled local model files")
         return self

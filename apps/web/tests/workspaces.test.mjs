@@ -47,6 +47,16 @@ test("the authenticated proxy permits workspace operations and blocks arbitrary 
   assert.equal(isWorkspaceRoute("POST", [...document, "ingestion"]), false);
   assert.equal(isWorkspaceRoute("GET", [...document, "reprocess"]), false);
   assert.equal(isWorkspaceRoute("GET", [...document, "chunking"]), true);
+  assert.equal(isWorkspaceRoute("GET", [...document, "indexing"]), true);
+  assert.equal(isWorkspaceRoute("GET", [...document, "embedding-sets"]), true);
+  assert.equal(
+    isWorkspaceRoute("POST", [...document, "indexing", "reprocess"]),
+    true,
+  );
+  assert.equal(
+    isWorkspaceRoute("POST", [...document, "embedding-sets"]),
+    false,
+  );
   assert.equal(
     isWorkspaceRoute("GET", [...document, "chunk-sets", id, "chunks"]),
     true,

@@ -26,7 +26,7 @@ from app.schemas.ingestion import (
     ParsedSummary,
     ParserConfig,
 )
-from app.services.chunking.jobs import enqueue_defaults
+from app.services.chunking.jobs import enqueue_defaults, enqueue_native
 from app.services.ingestion.models import MODEL_REVISIONS
 from app.services.ingestion.parser import IngestionError, validate_budget
 
@@ -314,6 +314,7 @@ def publish_result(db: Session, settings: Settings, claim: Claim, result: Parsed
             ],
         )
         enqueue_defaults(db, representation, settings)
+        enqueue_native(db, representation, settings)
         # Database writes may take time. Roll back the replacement if the lease expired during them.
         if not owns_attempt(document, job, claim):
             db.rollback()

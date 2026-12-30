@@ -4,7 +4,7 @@ PNPM ?= pnpm
 WEB = $(PNPM) --filter @verity/web
 BACKEND = $(UV) run --project backend --locked
 
-.PHONY: setup install dev down logs migrate worker-check smoke test lint format
+.PHONY: setup install dev down logs migrate worker-check setup-embedding-model smoke test lint format
 
 setup:
 	@test -f .env || cp .env.example .env
@@ -12,6 +12,7 @@ setup:
 install:
 	$(UV) sync --project backend --locked
 	cd backend && $(UV) run --locked python -m app.chunking.tokenizer --install
+	cd backend && $(UV) run --locked python -m app.embedding.assets --tokenizer-only
 	$(PNPM) install --frozen-lockfile
 
 dev: setup
@@ -25,6 +26,9 @@ logs:
 
 migrate:
 	$(COMPOSE) exec -T backend alembic upgrade head
+
+setup-embedding-model: setup
+	$(COMPOSE) run --build --rm --no-deps embedding-model
 
 worker-check:
 	$(COMPOSE) exec -T backend python -m app.workers.diagnostic

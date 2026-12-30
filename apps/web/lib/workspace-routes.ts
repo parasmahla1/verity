@@ -4,11 +4,11 @@ const document = `${workspace}/documents/${UUID}`;
 
 const routes = {
   GET: new RegExp(
-    `^(me|workspaces|${workspace}(?:/members|/invitations|/documents)?|${document}(?:/download|/ingestion|/chunking|/chunk-sets(?:/${UUID}/chunks)?)?)$`,
+    `^(me|workspaces|${workspace}(?:/members|/invitations|/documents)?|${document}(?:/download|/ingestion|/indexing|/embedding-sets|/chunking|/chunk-sets(?:/${UUID}/chunks)?)?)$`,
     "i",
   ),
   POST: new RegExp(
-    `^(workspaces|${workspace}/(?:leave|invitations)|${document}/(?:reprocess|chunking/reprocess))$`,
+    `^(workspaces|${workspace}/(?:leave|invitations)|${document}/(?:reprocess|chunking/reprocess|indexing/reprocess))$`,
     "i",
   ),
   HEAD: new RegExp(`^${document}/download$`, "i"),

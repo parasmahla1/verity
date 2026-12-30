@@ -46,6 +46,17 @@ x-backend: &backend
     CHUNK_MAX_ATTEMPTS: ${CHUNK_MAX_ATTEMPTS:-3}
     CHUNK_RETRY_BASE_SECONDS: ${CHUNK_RETRY_BASE_SECONDS:-10}
     CHUNK_EXECUTION_LEASE_SECONDS: ${CHUNK_EXECUTION_LEASE_SECONDS:-90}
+    EMBEDDING_ENABLED: ${EMBEDDING_ENABLED:-true}
+    EMBEDDING_CHUNK_TOKENS: ${EMBEDDING_CHUNK_TOKENS:-480}
+    EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-16}
+    EMBEDDING_BATCH_TOKENS: ${EMBEDDING_BATCH_TOKENS:-8192}
+    EMBEDDING_MAX_CHUNKS: ${EMBEDDING_MAX_CHUNKS:-5000}
+    EMBEDDING_TIMEOUT_SECONDS: ${EMBEDDING_TIMEOUT_SECONDS:-300}
+    EMBEDDING_LEASE_SECONDS: ${EMBEDDING_LEASE_SECONDS:-360}
+    EMBEDDING_MAX_ATTEMPTS: ${EMBEDDING_MAX_ATTEMPTS:-3}
+    EMBEDDING_RETRY_BASE_SECONDS: ${EMBEDDING_RETRY_BASE_SECONDS:-10}
+    EMBEDDING_CPU_THREADS: ${EMBEDDING_CPU_THREADS:-2}
+    EMBEDDING_WORKER_CONCURRENCY: ${EMBEDDING_WORKER_CONCURRENCY:-1}
     DOCLING_ARTIFACTS_PATH: /models
     S3_ENDPOINT_URL: http://minio:9000
     S3_REGION: ${S3_REGION:-us-east-1}
@@ -150,7 +161,7 @@ services:
 
   worker:
     <<: *backend
-    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=${LOG_LEVEL:-INFO}"]
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "-Q", "celery", "--loglevel=${LOG_LEVEL:-INFO}"]
     restart: unless-stopped
     mem_limit: ${INGESTION_WORKER_MEMORY_LIMIT:-1536m}
     security_opt: [no-new-privileges:true]
@@ -167,6 +178,48 @@ services:
       timeout: 10s
       retries: 4
       start_period: 10s
+
+  embedding-worker:
+    <<: *backend
+    build:
+      context: ./backend
+      args:
+        INSTALL_EMBEDDING: 1
+    image: verity-embedding-worker:dev
+    environment:
+      <<: *backend-environment
+      EMBEDDING_MODEL_CACHE_DIR: /embedding-models
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: ${EMBEDDING_CPU_THREADS:-2}
+      MKL_NUM_THREADS: ${EMBEDDING_CPU_THREADS:-2}
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "-Q", "embeddings", "--concurrency=${EMBEDDING_WORKER_CONCURRENCY:-1}", "--loglevel=${LOG_LEVEL:-INFO}"]
+    restart: unless-stopped
+    mem_limit: ${EMBEDDING_WORKER_MEMORY_LIMIT:-2g}
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend/app:/app/app:ro
+      - embedding_models:/embedding-models:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'celery -A app.workers.celery_app:celery_app inspect --timeout=3 --destination="celery@$$HOSTNAME" ping']
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 10s
+
+  embedding-model:
+    <<: *backend
+    profiles: ["embedding-setup"]
+    environment:
+      EMBEDDING_MODEL_CACHE_DIR: /embedding-models
+    command: ["python", "-m", "app.embedding.assets"]
+    restart: "no"
+    volumes:
+      - embedding_models:/embedding-models
 
   ingestion-dispatcher:
     <<: *backend
@@ -221,3 +274,4 @@ volumes:
   postgres_data:
   minio_data:
   docling_models:
+  embedding_models:

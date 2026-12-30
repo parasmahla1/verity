@@ -1213,6 +1213,18 @@ wheels = [
 ]
 
 [[package]]
+name = "pgvector"
+version = "0.4.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/25/6c/6d8b4b03b958c02fa8687ec6063c49d952a189f8c91ebbe51e877dfab8f7/pgvector-0.4.2.tar.gz", hash = "sha256:322cac0c1dc5d41c9ecf782bd9991b7966685dee3a00bc873631391ed949513a", size = 31354, upload-time = "2025-12-05T01:07:17.87Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5a/26/6cee8a1ce8c43625ec561aff19df07f9776b7525d9002c86bceb3e0ac970/pgvector-0.4.2-py3-none-any.whl", hash = "sha256:549d45f7a18593783d5eec609ea1684a724ba8405c4cb182a0b2b08aeff04e08", size = 27441, upload-time = "2025-12-05T01:07:16.536Z" },
+]
+
+[[package]]
 name = "pillow"
 version = "13.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2142,6 +2154,7 @@ dependencies = [
     { name = "email-validator" },
     { name = "fastapi" },
     { name = "httpx2" },
+    { name = "pgvector" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -2151,6 +2164,7 @@ dependencies = [
     { name = "redis" },
     { name = "sqlalchemy" },
     { name = "tiktoken" },
+    { name = "tokenizers" },
     { name = "uvicorn" },
 ]
 
@@ -2162,6 +2176,12 @@ docling = [
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'linux'" },
     { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+embedding = [
+    { name = "safetensors" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'linux'" },
+    { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "transformers" },
 ]
 
 [package.dev-dependencies]
@@ -2180,6 +2200,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.128,<1" },
     { name = "httpx2", specifier = ">=2,<3" },
     { name = "opencv-python-headless", marker = "extra == 'docling'", specifier = ">=4.12,<5" },
+    { name = "pgvector", specifier = "==0.4.2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "pydantic-settings", specifier = ">=2.10,<3" },
@@ -2187,15 +2208,20 @@ requires-dist = [
     { name = "pymupdf", specifier = "==2.3" },
     { name = "python-multipart", specifier = ">=0.0.32,<1" },
     { name = "redis", specifier = ">=5.2,<7" },
+    { name = "safetensors", marker = "extra == 'embedding'", specifier = "==0.8.0" },
     { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
     { name = "tiktoken", specifier = "==0.12.0" },
+    { name = "tokenizers", specifier = "==0.23.3" },
     { name = "torch", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'docling'", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "torch", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'embedding'", specifier = "==2.16.0", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "(platform_machine != 'x86_64' or sys_platform != 'linux') and extra == 'docling'" },
+    { name = "torch", marker = "(platform_machine != 'x86_64' or sys_platform != 'linux') and extra == 'embedding'", specifier = "==2.16.0" },
     { name = "torchvision", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'docling'", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchvision", marker = "(platform_machine != 'x86_64' or sys_platform != 'linux') and extra == 'docling'" },
+    { name = "transformers", marker = "extra == 'embedding'", specifier = "==5.27.1" },
     { name = "uvicorn", specifier = ">=0.36,<1" },
 ]
-provides-extras = ["docling"]
+provides-extras = ["embedding", "docling"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -17,9 +17,14 @@ from app.core.logging import configure_logging
 from app.db.session import create_database_engine
 from app.models.chunks import ChunkSet
 from app.models.documents import Document, IngestionStatus, StorageStatus
+from app.models.embeddings import EmbeddingSet
 from app.models.ingestion import ACTIVE_JOBS, IngestionJob, JobStatus, ParsedDocument
 from app.services.chunking.jobs import defaults, enqueue_defaults, log_event
 from app.services.chunking.jobs import recover as recover_chunks
+from app.services.embeddings.admin import backfill, inconsistencies
+from app.services.embeddings.jobs import TASK_NAME as EMBEDDING_TASK
+from app.services.embeddings.jobs import log_event as log_embedding
+from app.services.embeddings.jobs import recover as recover_embeddings
 from app.services.ingestion.jobs import log_job, queue_document, recover_expired
 
 logger = logging.getLogger(__name__)
@@ -29,7 +34,7 @@ TASK_NAME = "verity.ingest_document"
 def publish_tasks(
     db: Session,
     celery: Celery,
-    model: type[IngestionJob] | type[ChunkSet],
+    model: type[IngestionJob] | type[ChunkSet] | type[EmbeddingSet],
     task: str,
     reservation_seconds: int,
     limit: int,
@@ -56,7 +61,7 @@ def publish_tasks(
             deliveries.append((row, task_id))
     published = 0
     for row, task_id in deliveries:
-        log = log_job if isinstance(row, IngestionJob) else log_event
+        log = {IngestionJob: log_job, ChunkSet: log_event, EmbeddingSet: log_embedding}[type(row)]
         try:
             celery.send_task(task, args=[str(row.id)], task_id=task_id, retry=False)
         except (OperationalError, RedisError, OSError):
@@ -81,6 +86,14 @@ def dispatch_chunks(db: Session, celery: Celery, settings: Settings, limit: int)
         "verity.chunk_document",
         settings.chunk_process_timeout_seconds + 10,
         limit,
+    )
+
+
+def dispatch_embeddings(db: Session, celery: Celery, settings: Settings, limit: int) -> int:
+    if not settings.embedding_enabled:
+        return 0
+    return publish_tasks(
+        db, celery, EmbeddingSet, EMBEDDING_TASK, settings.embedding_timeout_seconds + 10, limit
     )
 
 
@@ -184,6 +197,8 @@ def main():
     mode.add_argument("--watch", action="store_true")
     mode.add_argument("--enqueue-existing", action="store_true")
     mode.add_argument("--enqueue-chunks", action="store_true")
+    mode.add_argument("--enqueue-embeddings", action="store_true")
+    parser.add_argument("--retry-failed", action="store_true")
     parser.add_argument("--limit", type=int, choices=range(1, 1001), default=25, metavar="1-1000")
     args = parser.parse_args()
     settings = Settings()
@@ -195,12 +210,17 @@ def main():
                 print(f"Queued {enqueue_previous(db, settings, args.limit)} existing documents")
             if args.enqueue_chunks:
                 print(f"Queued {enqueue_existing_chunks(db, settings, args.limit)} chunk sets")
+            if args.enqueue_embeddings:
+                chunks, embeddings = backfill(db, settings, args.limit, retry=args.retry_failed)
+                print(f"Queued {chunks} native chunk sets and {embeddings} embedding sets")
             while True:
                 try:
                     recovered = recover_expired(db, settings, args.limit)
                     sent = dispatch(db, celery_app, settings, args.limit)
                     chunk_recovered = recover_chunks(db, settings, args.limit)
                     chunk_sent = dispatch_chunks(db, celery_app, settings, args.limit)
+                    embedding_recovered = recover_embeddings(db, settings, args.limit)
+                    embedding_sent = dispatch_embeddings(db, celery_app, settings, args.limit)
                     if recovered:
                         logger.info(
                             "Recovered expired ingestion attempts",
@@ -215,6 +235,12 @@ def main():
                             f"Recovered {chunk_recovered} chunk attempts and "
                             f"published {chunk_sent} chunk deliveries"
                         )
+                        print(
+                            f"Recovered {embedding_recovered} embedding attempts and "
+                            f"published {embedding_sent} embedding deliveries"
+                        )
+                        for set_id in inconsistencies(db, args.limit):
+                            print(f"Inconsistent completed embedding set {set_id}")
                         for document_id in inconsistent(db, args.limit):
                             print(f"Inconsistent ingestion state for document {document_id}")
                         return 0

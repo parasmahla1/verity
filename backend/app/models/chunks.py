@@ -38,6 +38,7 @@ class ChunkSet(Timestamps, Base):
             ],
             ondelete="CASCADE",
         ),
+        UniqueConstraint("workspace_id", "document_id", "id", name="uq_chunk_set_scope"),
         UniqueConstraint("parsed_document_id", "configuration_hash", name="uq_chunk_set_config"),
         CheckConstraint("strategy IN ('fixed', 'structure')", name="ck_chunk_set_strategy"),
         CheckConstraint(
@@ -91,6 +92,7 @@ class ChunkSet(Timestamps, Base):
 class DocumentChunk(Base):
     __tablename__ = "document_chunks"
     __table_args__ = (
+        UniqueConstraint("chunk_set_id", "id", name="uq_chunk_scope"),
         UniqueConstraint("chunk_set_id", "ordinal", name="uq_document_chunk_ordinal"),
         CheckConstraint(
             "ordinal > 0 AND token_count > 0 AND character_count = char_length(text) "

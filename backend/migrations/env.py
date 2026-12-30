@@ -5,9 +5,10 @@ from app.core.config import Settings
 from app.db.session import create_database_engine
 from app.models.chunks import ChunkSet
 from app.models.documents import Document
+from app.models.embeddings import EmbeddingSet
 from app.models.ingestion import IngestionJob
 
-assert Document.metadata is IngestionJob.metadata is ChunkSet.metadata
+assert Document.metadata is IngestionJob.metadata is ChunkSet.metadata is EmbeddingSet.metadata
 metadata = IngestionJob.metadata
 
 

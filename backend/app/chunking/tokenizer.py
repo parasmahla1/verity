@@ -3,6 +3,7 @@
 import argparse
 import os
 from base64 import b64decode
+from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
 from importlib.metadata import version
@@ -11,6 +12,7 @@ from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
 
 import tiktoken
+from tokenizers import Tokenizer
 
 TOKENIZER_NAME = "cl100k_base"
 TOKENIZER_VERSION = "0.12.0"
@@ -81,3 +83,39 @@ if __name__ == "__main__":
     parser.add_argument("--install", action="store_true", required=True)
     parser.parse_args()
     install()
+
+
+def native() -> Tokenizer:
+    from app.embedding.assets import ModelUnavailable, model_directory
+    from app.embedding.provider import native_tokenizer
+
+    try:
+        return native_tokenizer(model_directory())
+    except ModelUnavailable:
+        raise TokenizerUnavailable("Install the pinned BGE tokenizer vocabulary.") from None
+
+
+@dataclass(frozen=True)
+class ChunkTokenizer:
+    uses_bge: bool = False
+
+    def count(self, text: str, *, special: bool = True) -> int:
+        if self.uses_bge:
+            return len(native().encode(text, add_special_tokens=special).ids) if text else 0
+        return len(tokenizer().encode_ordinary(text))
+
+    def cuts(self, text: str) -> list[tuple[int, int]]:
+        if self.uses_bge:
+            encoded = native().encode(text, add_special_tokens=False)
+            return [(right, index) for index, (_, right) in enumerate(encoded.offsets, 1)]
+        encoding = tokenizer()
+        encoded = text.encode("utf-8")
+        result = []
+        character = start = 0
+        for index, token in enumerate(encoding.encode_ordinary(text), 1):
+            end = start + len(encoding.decode_single_token_bytes(token))
+            character += sum(byte & 0xC0 != 0x80 for byte in encoded[start:end])
+            start = end
+            if end == len(encoded) or encoded[end] & 0xC0 != 0x80:
+                result.append((character, index))
+        return result

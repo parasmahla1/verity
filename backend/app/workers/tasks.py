@@ -59,3 +59,28 @@ def chunk_document(set_id: str) -> str:
             return run(db, settings, identity)
     finally:
         engine.dispose()
+
+
+@shared_task(name="verity.embed_chunks", acks_late=True, reject_on_worker_lost=True)
+def embed_chunks(set_id: str) -> str:
+    from uuid import UUID
+
+    from sqlalchemy.orm import Session
+
+    from app.core.config import Settings
+    from app.core.logging import configure_logging
+    from app.db.session import create_database_engine
+    from app.services.embeddings.runner import run
+
+    try:
+        identity = UUID(set_id)
+    except (TypeError, ValueError, AttributeError):
+        return "invalid_embedding_set"
+    settings = Settings()
+    configure_logging(settings.log_level)
+    engine = create_database_engine(settings)
+    try:
+        with Session(engine, expire_on_commit=False) as db:
+            return run(db, settings, identity)
+    finally:
+        engine.dispose()

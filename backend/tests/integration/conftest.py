@@ -88,6 +88,20 @@ def postgres():
                     legacy,
                 )
                 conn.commit()
+                command.upgrade(alembic, "0005_chunking")
+                legacy["chunk_set"] = uuid4()
+                conn.execute(
+                    text("""
+                        INSERT INTO chunk_sets (id, workspace_id, document_id, parsed_document_id,
+                            strategy, configuration, configuration_hash, status, attempt_count,
+                            max_attempts, available_at, dispatch_after, chunk_count,
+                            total_token_count, max_token_count)
+                        VALUES (:chunk_set, :workspace, :id, :parsed, 'fixed', '{}', :hash,
+                            'pending', 0, 3, now(), now(), 0, 0, 0)
+                    """),
+                    legacy,
+                )
+                conn.commit()
                 command.upgrade(alembic, "head")
                 command.check(alembic)
                 assert conn.scalar(text("SELECT '[1,2,3]'::vector::text")) == "[1,2,3]"
@@ -105,7 +119,8 @@ def postgres():
                     )
                     == legacy["parsed"]
                 )
-                assert conn.scalar(text("SELECT count(*) FROM chunk_sets")) == 0
+                assert conn.scalar(text("SELECT id FROM chunk_sets")) == legacy["chunk_set"]
+                assert conn.scalar(text("SELECT count(*) FROM embedding_sets")) == 0
             yield database.render_as_string(hide_password=False), engine
         finally:
             engine.dispose()
@@ -118,7 +133,8 @@ def database(postgres):
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE document_chunks, chunk_sets, parsed_elements, parsed_pages, "
+                "TRUNCATE chunk_embeddings, embedding_sets, embedding_profiles, "
+                "document_chunks, chunk_sets, parsed_elements, parsed_pages, "
                 "parsed_documents, ingestion_jobs, "
                 "documents, workspace_invitations, workspace_members, workspaces, users"
             )

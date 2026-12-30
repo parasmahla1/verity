@@ -71,7 +71,7 @@ def generate_attempt(db: Session, settings: Settings, claim: Claim) -> str:
         raise ValueError("Incomplete source coverage")
     summary["execution_ms"] = round((perf_counter() - start) * 1000, 2)
     rows = rows_for(claim, chunks)
-    return "completed" if publish(db, claim, rows, summary) else "superseded"
+    return "completed" if publish(db, settings, claim, rows, summary) else "superseded"
 
 
 def run(db: Session, settings: Settings, set_id: UUID) -> str:

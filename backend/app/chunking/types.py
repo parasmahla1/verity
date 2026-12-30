@@ -7,6 +7,7 @@ from uuid import UUID, uuid5
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.chunking.tokenizer import TOKENIZER_NAME, TOKENIZER_VERSION, VOCAB_HASH
+from app.embedding.profile import INPUT_LIMIT, TOKENIZER, TOKENIZER_HASH, TOKENIZERS_VERSION
 
 Strategy = Literal["fixed", "structure"]
 Quality = Literal["exact", "approximate", "unavailable"]
@@ -19,9 +20,9 @@ class ChunkingConfig(BaseModel):
 
     strategy: Strategy
     strategy_version: Literal[1] = 1
-    tokenizer_name: Literal["cl100k_base"] = TOKENIZER_NAME
-    tokenizer_version: Literal["0.12.0"] = TOKENIZER_VERSION
-    vocabulary_sha256: str = Field(default=VOCAB_HASH, pattern=f"^{VOCAB_HASH}$")
+    tokenizer_name: Literal["cl100k_base", "bge-small-en-v1.5"] = TOKENIZER_NAME
+    tokenizer_version: Literal["0.12.0", "0.23.3"] = TOKENIZER_VERSION
+    vocabulary_sha256: str = Field(default=VOCAB_HASH, pattern="^[0-9a-f]{64}$")
     target_chunk_tokens: int = Field(default=480, ge=8, le=2048)
     max_chunk_tokens: int = Field(default=480, ge=8, le=2048)
     overlap_tokens: int = Field(default=64, ge=0, le=512)
@@ -38,6 +39,15 @@ class ChunkingConfig(BaseModel):
             raise ValueError("Require overlap < target <= maximum and preferred minimum <= target")
         if self.strategy == "fixed" and self.include_heading_context:
             raise ValueError("Heading context is available for the structure strategy")
+        expected = (
+            (TOKENIZERS_VERSION, TOKENIZER_HASH)
+            if self.tokenizer_name == TOKENIZER
+            else (TOKENIZER_VERSION, VOCAB_HASH)
+        )
+        if (self.tokenizer_version, self.vocabulary_sha256) != expected:
+            raise ValueError("Tokenizer runtime and vocabulary must match the pinned identity")
+        if self.tokenizer_name == TOKENIZER and self.max_chunk_tokens > INPUT_LIMIT:
+            raise ValueError("BGE chunk maximum exceeds its total model input limit")
         return self
 
     @property

@@ -7,7 +7,7 @@ from itertools import groupby
 from re import finditer
 from uuid import uuid5
 
-from app.chunking.tokenizer import tokenizer
+from app.chunking.tokenizer import ChunkTokenizer
 from app.chunking.types import (
     Chunk,
     ChunkingConfig,
@@ -18,6 +18,7 @@ from app.chunking.types import (
     Role,
     Segment,
 )
+from app.embedding.profile import TOKENIZER
 
 SEPARATOR = "\n\n"
 TOKEN_BLOCK = 4096
@@ -25,40 +26,40 @@ CHUNK_MAX_CHARACTERS = 8192
 
 
 def count(text: str) -> int:
-    return len(tokenizer().encode_ordinary(text))
+    return ChunkTokenizer().count(text)
 
 
-def sized_count(text: str, limit: int) -> int:
-    return count(text) if len(text) <= CHUNK_MAX_CHARACTERS else limit + 1
+def sized_count(text: str, limit: int, tokens: ChunkTokenizer) -> int:
+    return tokens.count(text) if len(text) <= CHUNK_MAX_CHARACTERS else limit + 1
 
 
-def token_cuts(text: str) -> tuple[list[int], list[int]]:
-    # Bound each BPE call for pathological inputs such as very long repeated runs.
-    encoding = tokenizer()
+def token_cuts(text: str, tokens: ChunkTokenizer) -> tuple[list[int], list[int]]:
     offsets, indices = [0], [0]
-    character = index = 0
+    tokens_before = 0
     for block_start in range(0, len(text), TOKEN_BLOCK):
         block = text[block_start : block_start + TOKEN_BLOCK]
-        encoded = block.encode("utf-8")
-        byte_offset = 0
-        for token in encoding.encode_ordinary(block):
-            index += 1
-            end = byte_offset + len(encoding.decode_single_token_bytes(token))
-            character += sum(byte & 0xC0 != 0x80 for byte in encoded[byte_offset:end])
-            byte_offset = end
-            if end == len(encoded) or encoded[end] & 0xC0 != 0x80:
-                offsets.append(character)
-                indices.append(index)
+        cuts = tokens.cuts(block)
+        for character, index in cuts:
+            if block_start + character > offsets[-1]:
+                offsets.append(block_start + character)
+                indices.append(tokens_before + index)
+            else:
+                indices[-1] = tokens_before + index
+        tokens_before += cuts[-1][1] if cuts else 0
+        if block_start + len(block) > offsets[-1]:
+            offsets.append(block_start + len(block))
+            indices.append(tokens_before)
     return offsets, indices
 
 
 def windows(
-    text: str, target: int, overlap: int, *, sentences: bool = False
+    text: str, target: int, overlap: int, tokens: ChunkTokenizer, *, sentences: bool = False
 ) -> Iterator[tuple[int, int]]:
     """Yield overlapping, half-open code-point windows measured by the tokenizer."""
     if not text:
         return
-    offsets, indices = token_cuts(text)
+    offsets, indices = token_cuts(text, tokens)
+    content_budget = target - 2 if tokens.uses_bge else target
     sentence_ends = (
         [match.end() for match in finditer(r"(?:[.!?](?=\s|$)|[\u3002\uff01\uff1f]|\n)\s*", text)]
         if sentences
@@ -70,12 +71,12 @@ def windows(
         candidate_index = max(
             start_index + 1,
             min(
-                bisect_right(indices, indices[start_index] + target) - 1,
+                bisect_right(indices, indices[start_index] + content_budget) - 1,
                 bisect_right(offsets, start + CHUNK_MAX_CHARACTERS) - 1,
             ),
         )
         end = offsets[candidate_index]
-        while end > start + 1 and count(text[start:end]) > target:
+        while end > start + 1 and tokens.count(text[start:end]) > target:
             candidate_index -= 1
             end = offsets[candidate_index] if candidate_index > start_index else start + 1
         sentence_index = bisect_right(sentence_ends, end) - 1
@@ -84,7 +85,7 @@ def windows(
             if (
                 natural_end > prior_end
                 and natural_end - start >= (end - start) // 2
-                and count(text[start:natural_end]) <= target
+                and tokens.count(text[start:natural_end]) <= target
             ):
                 end = natural_end
         if end <= prior_end:
@@ -97,7 +98,7 @@ def windows(
         if overlap:
             end_index = bisect_right(offsets, end) - 1
             start = offsets[bisect_left(indices, indices[end_index] - overlap)]
-            while start < end and count(text[start:end]) > overlap:
+            while start < end and tokens.count(text[start:end], special=False) > overlap:
                 start = offsets[bisect_right(offsets, start)] if start < offsets[end_index] else end
         else:
             start = end
@@ -175,6 +176,7 @@ class Output:
     def __init__(self, document: ParsedInput, config: ChunkingConfig, max_count: int) -> None:
         self.id = config.set_id(document.id)
         self.config = config
+        self.tokens = ChunkTokenizer(config.tokenizer_name == TOKENIZER)
         self.max_count = max_count
         self.chunks: list[Chunk] = []
 
@@ -183,7 +185,7 @@ class Output:
         if not primary:
             return
         text = "".join(piece.text for piece in pieces)
-        tokens = count(text)
+        tokens = self.tokens.count(text)
         if (
             not tokens
             or len(text) > CHUNK_MAX_CHARACTERS
@@ -239,14 +241,18 @@ class FixedSizeChunker:
             offsets.append(offsets[-1] + len(piece.text))
         text = "".join(piece.text for piece in pieces)
         previous_end = 0
-        for start, end in windows(text, config.target_chunk_tokens, config.overlap_tokens):
+        for start, end in windows(
+            text, config.target_chunk_tokens, config.overlap_tokens, output.tokens
+        ):
             spans = [
                 pieces[index].sub(
                     max(start - offsets[index], 0), min(end, offsets[index + 1]) - offsets[index]
                 )
                 for index in range(bisect_right(offsets, start) - 1, bisect_left(offsets, end))
             ]
-            output.append(spans, overlap=count(text[start:previous_end]))
+            output.append(
+                spans, overlap=output.tokens.count(text[start:previous_end], special=False)
+            )
             previous_end = end
         return output.chunks
 
@@ -303,7 +309,7 @@ def emit_table(element: Element, output: Output) -> bool:
         "column_count": element.metadata.get("columns"),
         "header_rows": [row.index for row in headers],
     }
-    if sized_count(element.text, budget) <= budget:
+    if sized_count(element.text, budget, output.tokens) <= budget:
         output.append([source(element)], table={**table, "rows": [row.index for row in rows]})
         return True
     i = 0
@@ -324,15 +330,15 @@ def emit_table(element: Element, output: Output) -> bool:
         prefix = [*context, Piece("\n", role="separator")] if context else []
         end_index = i
         prefix_text = "".join(part.text for part in prefix)
-        if sized_count(piece.text, budget) <= budget:
-            if sized_count(prefix_text + piece.text, budget) > budget:
+        if sized_count(piece.text, budget, output.tokens) <= budget:
+            if sized_count(prefix_text + piece.text, budget, output.tokens) > budget:
                 prefix = []
                 prefix_text = ""
             while end_index + 1 < len(rows):
                 following = end_index + 2
                 stop = rows[following].start if following < len(rows) else len(element.text)
                 combined = source(element, piece.start, stop)
-                if sized_count(prefix_text + combined.text, budget) > budget:
+                if sized_count(prefix_text + combined.text, budget, output.tokens) > budget:
                     break
                 end_index += 1
                 piece = combined
@@ -353,10 +359,13 @@ def emit_fragments(piece: Piece, output: Output, *, table: dict | None = None) -
         piece.text,
         config.target_chunk_tokens,
         min(config.overlap_tokens, config.target_chunk_tokens // 2),
+        output.tokens,
         sentences=table is None,
     ):
         output.append(
-            [piece.sub(start, end)], overlap=count(piece.text[start:previous_end]), table=table
+            [piece.sub(start, end)],
+            overlap=output.tokens.count(piece.text[start:previous_end], special=False),
+            table=table,
         )
         previous_end = end
 
@@ -376,6 +385,7 @@ def emit_section(elements: list[Element], output: Output) -> None:
             and sized_count(
                 heading.text + SEPARATOR + "".join(piece.text for piece in pieces),
                 config.max_chunk_tokens,
+                output.tokens,
             )
             <= config.max_chunk_tokens
         ):
@@ -390,7 +400,8 @@ def emit_section(elements: list[Element], output: Output) -> None:
         piece = source(element)
         if (
             element.kind == "table"
-            or sized_count(piece.text, config.max_chunk_tokens) > config.max_chunk_tokens
+            or sized_count(piece.text, config.max_chunk_tokens, output.tokens)
+            > config.max_chunk_tokens
         ):
             if group:
                 emit()
@@ -401,16 +412,22 @@ def emit_section(elements: list[Element], output: Output) -> None:
             continue
         if group:
             current = SEPARATOR.join(part.text for part in group)
-            combined = sized_count(current + SEPARATOR + piece.text, config.max_chunk_tokens)
+            combined = sized_count(
+                current + SEPARATOR + piece.text, config.max_chunk_tokens, output.tokens
+            )
             if combined > config.max_chunk_tokens or (
                 combined > config.target_chunk_tokens
-                and count(current) >= config.minimum_preferred_chunk_tokens
+                and output.tokens.count(current) >= config.minimum_preferred_chunk_tokens
             ):
                 emit()
                 last = group[-1]
-                overlap = count(last.text)
+                overlap = output.tokens.count(last.text, special=False)
                 if overlap <= min(config.overlap_tokens, config.target_chunk_tokens // 2) and (
-                    sized_count(last.text + SEPARATOR + piece.text, config.target_chunk_tokens)
+                    sized_count(
+                        last.text + SEPARATOR + piece.text,
+                        config.target_chunk_tokens,
+                        output.tokens,
+                    )
                     <= config.target_chunk_tokens
                 ):
                     group = [last]

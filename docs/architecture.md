@@ -16,6 +16,8 @@ flowchart LR
     Redis <--> Worker[Celery worker]
     Worker --> DB
     Worker --> S3
+    Redis <--> Embeddings[Embedding worker]
+    Embeddings --> DB
 ```
 
 | Component | Responsibility |
@@ -44,7 +46,7 @@ The document library stores original PDFs under server-generated workspace and d
 
 The upload transaction records a pending ingestion job alongside successful storage finalization. A dispatcher polls PostgreSQL, recovers expired attempts, and publishes job IDs to Celery. The worker claims a lease, retrieves the private PDF, validates its checksum, and parses it in a resource-bounded child process. The final transaction publishes text, structure and source coordinates together with the terminal job state. [Ingestion lifecycle, coordinates, and parser configuration](ingestion.md)
 
-Each parse publication creates durable work for both default chunking strategies. Chunk workers read the same canonical parsed snapshot, produce text with source segments, and commit each complete chunk set independently. PostgreSQL cascades obsolete sets when a replacement parse commits. Future indexing can select a specific parsed snapshot and configuration. [Chunking and configuration](chunking.md)
+Each parse publication creates durable work for both default chunking strategies. Chunk workers read the same canonical parsed snapshot, produce text with source segments, and commit each complete chunk set independently. PostgreSQL cascades obsolete sets when a replacement parse commits. The embedding worker consumes complete BGE-native chunk sets, validates model input, and commits workspace-scoped vectors atomically. [Embedding architecture and storage](embeddings.md) [Chunking and configuration](chunking.md)
 
 ## Planned retrieval and grounding
 

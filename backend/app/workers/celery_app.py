@@ -10,6 +10,7 @@ def create_celery_app(settings: Settings) -> Celery:
         backend=str(settings.celery_result_backend) if settings.celery_result_backend else None,
     )
     app.conf.update(
+        task_routes={"verity.embed_chunks": {"queue": "embeddings"}},
         accept_content=["json"],
         task_serializer="json",
         result_serializer="json",
@@ -21,11 +22,17 @@ def create_celery_app(settings: Settings) -> Celery:
             "socket_connect_timeout": 3,
             "socket_timeout": 3,
             "visibility_timeout": max(
-                settings.ingestion_lease_seconds, settings.chunk_execution_lease_seconds
+                settings.ingestion_lease_seconds,
+                settings.chunk_execution_lease_seconds,
+                settings.embedding_lease_seconds,
             )
             * 2,
         },
         task_annotations={
+            "verity.embed_chunks": {
+                "soft_time_limit": settings.embedding_timeout_seconds,
+                "time_limit": settings.embedding_timeout_seconds + 10,
+            },
             "verity.chunk_document": {
                 "soft_time_limit": settings.chunk_process_timeout_seconds,
                 "time_limit": settings.chunk_process_timeout_seconds + 10,

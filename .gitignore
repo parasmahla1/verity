@@ -18,3 +18,5 @@ coverage/
 
 # Local tokenizer vocabulary
 backend/.tokenizer/
+
+backend/.embedding/

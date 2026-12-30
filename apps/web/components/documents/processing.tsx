@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { IndexingPanel } from "@/components/documents/indexing";
 import { ChunkingPanel } from "@/components/documents/chunking";
 import { Button, Feedback, primary } from "@/components/workspaces/forms";
 import {
@@ -117,6 +118,16 @@ export function ProcessingDetails({
       )}
       {parsed?.id && (
         <ChunkingPanel
+          key={parsed.id}
+          parsedId={parsed.id}
+          documentId={document.id}
+          workspaceId={workspaceId}
+          user={user}
+          canManage={canManage && document.storage_status === "uploaded"}
+        />
+      )}
+      {parsed?.id && (
+        <IndexingPanel
           key={parsed.id}
           parsedId={parsed.id}
           documentId={document.id}

@@ -141,7 +141,7 @@ describe("document library", () => {
       ]);
       open();
       expect(await screen.findByText("Evidence report")).toBeTruthy();
-      expect(screen.getByText(/Uploaded · Not indexed/)).toBeTruthy();
+      expect(screen.getByText(/Uploaded · Awaiting parsing/)).toBeTruthy();
       const row = screen.getByText("Evidence report").closest("li")!;
       expect(within(row).getByText(/PDF · 128 B/)).toBeTruthy();
       expect(
@@ -293,7 +293,7 @@ describe("document library", () => {
     ["pending", null, "Queued"],
     ["processing", null, "Processing"],
     ["retry_wait", null, "Retry scheduled"],
-    ["parsed", null, "Parsed · Not indexed"],
+    ["parsed", null, "Parsed"],
     ["failed", "invalid_pdf", "Processing failed"],
     ["failed", "ocr_required", "OCR required"],
   ] as const)(
@@ -335,9 +335,7 @@ describe("document library", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(INGESTION_POLL_MS);
     });
-    expect(
-      await screen.findByText("Uploaded · Parsed · Not indexed"),
-    ).toBeTruthy();
+    expect(await screen.findByText("Uploaded · Parsed")).toBeTruthy();
     const reads = workspaceApi.mock.calls.filter(([path]) =>
       path.includes("/documents?"),
     ).length;
@@ -447,7 +445,7 @@ describe("document chunk inspection", () => {
 
   function serve(
     role: Role,
-    state: { strategies: object[] },
+    state: { strategies: object[]; index?: { strategies: object[] } },
     oldParse = false,
   ) {
     workspaceApi.mockImplementation(
@@ -486,6 +484,25 @@ describe("document chunk inspection", () => {
           state.strategies = [fixed, { ...structured, status: "pending" }];
           return { parsed_document_id: parsedId, strategies: state.strategies };
         }
+        if (
+          path.endsWith("/indexing/reprocess") &&
+          options?.method === "POST" &&
+          state.index
+        ) {
+          return {
+            parsed_document_id: parsedId,
+            enabled: true,
+            indexed: false,
+            strategies: state.index.strategies,
+          };
+        }
+        if (path.endsWith("/indexing"))
+          return {
+            parsed_document_id: parsedId,
+            enabled: Boolean(state.index),
+            indexed: false,
+            strategies: state.index?.strategies ?? [],
+          };
         if (path.endsWith("/chunking"))
           return { parsed_document_id: parsedId, strategies: state.strategies };
         if (path.includes("/chunks?")) {
@@ -635,5 +652,106 @@ describe("document chunk inspection", () => {
       await vi.advanceTimersByTimeAsync(INGESTION_POLL_MS * 2);
     });
     expect(calls()).toBe(settled);
+  });
+  it.each(["viewer", "editor"] as const)(
+    "shows failed vector indexing with %s retry access",
+    async (role) => {
+      const base = {
+        model: "BAAI/bge-small-en-v1.5",
+        revision: "5c38ec7c405ec4b4",
+        dimensions: 384,
+        expected_chunk_count: 5,
+        embedded_chunk_count: 5,
+        cache_hit_count: 3,
+        completed_at: null,
+        chunk_status: "completed",
+      };
+      const indexed = {
+        ...base,
+        strategy: "fixed",
+        status: "completed",
+        failure_message: null,
+      };
+      const failed = {
+        ...base,
+        strategy: "structure",
+        status: "failed",
+        failure_message: "The pinned embedding model is unavailable.",
+      };
+      const state = {
+        strategies: [fixed, structured],
+        index: { strategies: [indexed, failed] },
+      };
+      serve(role, state);
+      open();
+      const dialog = await openDetails();
+      expect(
+        await dialog.findByText("The pinned embedding model is unavailable."),
+      ).toBeTruthy();
+      expect(
+        dialog.getByText("5 of 5 chunks embedded · 3 cache hits"),
+      ).toBeTruthy();
+      expect(dialog.getByText("Fixed-size embeddings")).toBeTruthy();
+      expect(dialog.getByText("Structure-aware embeddings")).toBeTruthy();
+      const retry = dialog.queryByRole("button", {
+        name: "Retry vector indexing",
+      });
+      if (role === "viewer") {
+        expect(retry).toBeNull();
+        return;
+      }
+      state.index.strategies = [
+        indexed,
+        { ...failed, status: "pending", failure_message: null },
+      ];
+      fireEvent.click(retry!);
+      expect(await dialog.findByText("Queued")).toBeTruthy();
+      expect(
+        workspaceApi.mock.calls.some(
+          ([path, options]) =>
+            path.endsWith("/indexing/reprocess") && options?.method === "POST",
+        ),
+      ).toBe(true);
+    },
+  );
+  it("polls active vector indexing only until it completes", async () => {
+    focusManager.setFocused(true);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const pending = {
+      strategy: "fixed",
+      status: "processing",
+      chunk_status: "completed",
+      model: "BAAI/bge-small-en-v1.5",
+      revision: "5c38ec7c",
+      dimensions: 384,
+      expected_chunk_count: 1,
+      embedded_chunk_count: 0,
+      cache_hit_count: 0,
+      completed_at: null,
+      failure_message: null,
+    };
+    const state = {
+      strategies: [fixed, structured],
+      index: { strategies: [pending] },
+    };
+    serve("viewer", state);
+    open();
+    const dialog = await openDetails();
+    expect(await dialog.findByText("Generating embeddings")).toBeTruthy();
+    state.index.strategies = [
+      { ...pending, status: "completed", embedded_chunk_count: 1 },
+    ];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INGESTION_POLL_MS);
+    });
+    expect(await dialog.findByText("Indexed")).toBeTruthy();
+    const requests = () =>
+      workspaceApi.mock.calls.filter(([url]) => url.endsWith("/indexing"))
+        .length;
+    const completed = requests();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INGESTION_POLL_MS * 2);
+    });
+    expect(requests()).toBe(completed);
   });
 });

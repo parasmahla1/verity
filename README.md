@@ -67,7 +67,7 @@ For standalone Next.js development, also put the Clerk publishable and secret ke
 
 ## Manage PDFs
 
-After signing in, open a workspace's **Documents** page. Owners and editors can upload, rename, reprocess, or delete PDFs. Viewers can browse and download them and inspect processing status. Processing details show PDF parsing and provide a paginated chunk inspector. Workspaces must be cleared of document records before deletion. The default upload limit is 25 MiB. [Document API and storage lifecycle](docs/documents.md) · [Ingestion, parser setup, and recovery](docs/ingestion.md) · [Chunking and inspection](docs/chunking.md)
+After signing in, open a workspace's **Documents** page. Owners and editors can upload, rename, reprocess, or delete PDFs. Viewers can browse and download them and inspect processing status. Processing details show PDF parsing and provide a paginated chunk inspector. Workspaces must be cleared of document records before deletion. The default upload limit is 25 MiB. [Document API and storage lifecycle](docs/documents.md) · [Ingestion, parser setup, and recovery](docs/ingestion.md) · [Chunking and inspection](docs/chunking.md) · [Local embeddings and indexing](docs/embeddings.md)
 
 ## Run the applications independently
 
@@ -81,10 +81,10 @@ uv run --locked alembic upgrade head
 uv run --locked uvicorn app.main:create_app --factory --reload --port 8000 --no-access-log
 ```
 
-Run these commands from separate shells in `backend` to start the worker, start the dispatcher, and verify worker connectivity.
+Run these commands from separate shells in `backend` to start the parsing worker, start the dispatcher, and verify worker connectivity. Use the local embedding guide to provision the model and start the dedicated worker. [Embedding setup](docs/embeddings.md)
 
 ```bash
-uv run --locked celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
+uv run --locked celery -A app.workers.celery_app:celery_app worker -Q celery --loglevel=INFO
 uv run --locked python -m app.services.ingestion.dispatch --watch
 uv run --locked python -m app.workers.diagnostic
 ```

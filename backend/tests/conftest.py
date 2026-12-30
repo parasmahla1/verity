@@ -21,4 +21,4 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def settings(clean_env: None, monkeypatch: pytest.MonkeyPatch) -> Settings:
     for name, value in REQUIRED_ENV.items():
         monkeypatch.setenv(name, value)
-    return Settings(_env_file=None, app_env="test")
+    return Settings(_env_file=None, app_env="test", embedding_enabled=False)

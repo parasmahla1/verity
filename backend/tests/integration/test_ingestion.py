@@ -274,6 +274,7 @@ def test_actual_celery_minio_pipeline(settings, database, tmp_path, monkeypatch)
         "S3_SECRET_ACCESS_KEY": secret,
         "CELERY_BROKER_URL": broker,
         "DOCUMENT_PARSER_PROVIDER": "pymupdf",
+        "EMBEDDING_ENABLED": "false",
         "APP_ENV": "test",
     }.items():
         monkeypatch.setenv(key, value)

@@ -12,9 +12,11 @@ from sqlalchemy.orm import Session
 from app.chunking.types import STRATEGIES, Chunk, ChunkingConfig, ChunkingLimit, Strategy
 from app.core.config import Settings
 from app.core.exceptions import ApplicationError
+from app.embedding.profile import TOKENIZER, TOKENIZER_HASH, TOKENIZERS_VERSION
 from app.models.chunks import ChunkSet, ChunkStatus, DocumentChunk
 from app.models.documents import Document, StorageStatus
 from app.models.ingestion import ParsedDocument
+from app.services.embeddings.jobs import enqueue as enqueue_embedding
 
 logger = logging.getLogger(__name__)
 MAX_OUTPUT_BYTES = 32 * 1024 * 1024
@@ -36,6 +38,34 @@ def defaults(settings: Settings, strategy: Strategy) -> ChunkingConfig:
         overlap_tokens=settings.chunk_overlap_tokens,
         minimum_preferred_chunk_tokens=settings.chunk_min_preferred_tokens,
         include_heading_context=strategy == "structure" and settings.chunk_include_heading_context,
+    )
+
+
+def native_defaults(settings: Settings, strategy: Strategy) -> ChunkingConfig:
+    budget = settings.embedding_chunk_tokens
+    return ChunkingConfig(
+        strategy=strategy,
+        tokenizer_name=TOKENIZER,
+        tokenizer_version=TOKENIZERS_VERSION,
+        vocabulary_sha256=TOKENIZER_HASH,
+        target_chunk_tokens=budget,
+        max_chunk_tokens=budget,
+        overlap_tokens=min(64, budget // 2),
+        minimum_preferred_chunk_tokens=64,
+        include_heading_context=strategy == "structure" and settings.chunk_include_heading_context,
+    )
+
+
+def enqueue_native(
+    db: Session, parsed: ParsedDocument, settings: Settings, *, retry_failed: bool = False
+) -> int:
+    if not settings.embedding_enabled:
+        return 0
+    return sum(
+        enqueue(
+            db, parsed, settings, native_defaults(settings, strategy), retry_failed=retry_failed
+        )
+        for strategy in STRATEGIES
     )
 
 
@@ -295,7 +325,9 @@ def rows_for(claim: Claim, chunks: list[Chunk]) -> list[dict]:
     return result
 
 
-def publish(db: Session, claim: Claim, rows: list[dict], analysis: dict) -> bool:
+def publish(
+    db: Session, settings: Settings, claim: Claim, rows: list[dict], analysis: dict
+) -> bool:
     with db.begin():
         locked = lock_set(db, claim.id)
         if not locked or not owns(locked[1], claim):
@@ -313,5 +345,6 @@ def publish(db: Session, claim: Claim, rows: list[dict], analysis: dict) -> bool
         row.total_token_count = analysis["total_tokens"]
         row.max_token_count = analysis["maximum_tokens"]
         row.analysis = analysis
+        enqueue_embedding(db, row, settings)
     log_event("Chunk set committed", row, chunk_count=row.chunk_count)
     return True

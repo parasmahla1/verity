@@ -45,11 +45,11 @@ export function ingestionLabel(
 ) {
   if (status === "failed" && failure === "ocr_required") return "OCR required";
   return {
-    not_started: "Not indexed",
+    not_started: "Awaiting parsing",
     pending: "Queued",
     processing: "Processing",
     retry_wait: "Retry scheduled",
-    parsed: "Parsed · Not indexed",
+    parsed: "Parsed",
     failed: "Processing failed",
   }[status];
 }
