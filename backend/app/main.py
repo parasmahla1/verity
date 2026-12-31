@@ -27,6 +27,7 @@ from app.api.errors import (
 )
 from app.api.health import router as health_router
 from app.api.indexing import router as indexing_router
+from app.api.research import router as research_router
 from app.api.workspaces import router as workspace_router
 from app.core.config import Settings
 from app.core.exceptions import ApplicationError
@@ -34,6 +35,8 @@ from app.core.logging import configure_logging
 from app.db.session import check_database, create_database_engine
 from app.services.clerk import ClerkIdentity
 from app.services.readiness import Readiness
+from app.services.research.generation import Gemini
+from app.services.research.inference import QueryEncoder
 from app.services.storage import S3Storage
 
 logger = logging.getLogger(__name__)
@@ -58,6 +61,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.identity = ClerkIdentity(settings, client)
         app.state.storage = storage
         app.state.document_uploads = CapacityLimiter(settings.document_upload_concurrency)
+        app.state.research_limit = CapacityLimiter(settings.retrieval_max_concurrent_queries)
+        query_encoder = QueryEncoder(settings)
+        app.state.query_encoder = query_encoder
+        app.state.llm = Gemini(settings)
         app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
         app.state.readiness = Readiness(
             {
@@ -70,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            query_encoder.close()
             client.close()
             redis.close()
             storage.close()
@@ -87,6 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(documents_router, prefix="/api/v1")
     app.include_router(chunks_router, prefix="/api/v1")
     app.include_router(indexing_router, prefix="/api/v1")
+    app.include_router(research_router, prefix="/api/v1")
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.add_exception_handler(ApplicationError, handle_application_error)

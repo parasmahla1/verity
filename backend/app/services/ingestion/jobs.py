@@ -29,6 +29,7 @@ from app.schemas.ingestion import (
 from app.services.chunking.jobs import enqueue_defaults, enqueue_native
 from app.services.ingestion.models import MODEL_REVISIONS
 from app.services.ingestion.parser import IngestionError, validate_budget
+from app.services.research.history import invalidate_source
 
 logger = logging.getLogger(__name__)
 PARSER_VERSIONS = {"pymupdf": "2.3", "docling": "2.159.2"}
@@ -258,6 +259,7 @@ def publish_result(db: Session, settings: Settings, claim: Claim, result: Parsed
         if not locked or not owns_attempt(*locked, claim):
             return False
         document, job = locked
+        invalidate_source(db, claim.workspace_id, claim.document_id)
         db.execute(
             delete(ParsedDocument).where(
                 ParsedDocument.workspace_id == claim.workspace_id,

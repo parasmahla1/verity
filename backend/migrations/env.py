@@ -7,8 +7,15 @@ from app.models.chunks import ChunkSet
 from app.models.documents import Document
 from app.models.embeddings import EmbeddingSet
 from app.models.ingestion import IngestionJob
+from app.models.research import Conversation
 
-assert Document.metadata is IngestionJob.metadata is ChunkSet.metadata is EmbeddingSet.metadata
+assert (
+    Document.metadata
+    is IngestionJob.metadata
+    is ChunkSet.metadata
+    is EmbeddingSet.metadata
+    is Conversation.metadata
+)
 metadata = IngestionJob.metadata
 
 

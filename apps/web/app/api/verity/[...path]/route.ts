@@ -7,7 +7,11 @@ import {
   type JsonValue,
 } from "@/lib/api-client";
 import { webOrigin } from "@/lib/clerk-config";
-import { authenticatedDownload, authenticatedJson } from "@/lib/server-api";
+import {
+  authenticatedDownload,
+  authenticatedJson,
+  authenticatedResearch,
+} from "@/lib/server-api";
 import { isWorkspaceRoute } from "@/lib/workspace-routes";
 
 const cacheHeaders = { "Cache-Control": "private, no-store" };
@@ -73,6 +77,27 @@ async function route(
         headers,
       });
     }
+    if (method === "POST" && resource.endsWith("/messages")) {
+      const upstream = await authenticatedResearch(
+        `/api/v1/${resource}`,
+        await boundedResearchBody(request),
+        request.signal,
+      );
+      if (!upstream.ok) {
+        throw apiError(
+          upstream.status,
+          upstream.headers.get("X-Request-ID"),
+          await upstream.json().catch(() => null),
+        );
+      }
+      return new NextResponse(upstream.body, {
+        headers: {
+          ...cacheHeaders,
+          "Content-Type": "text/event-stream",
+          "X-Accel-Buffering": "no",
+        },
+      });
+    }
     return await jsonRoute(request, method, resource);
   } catch (reason) {
     if (reason instanceof ApiHttpError) {
@@ -88,6 +113,33 @@ async function route(
       "api_unavailable",
       "The Verity API is unavailable. Try again shortly.",
     );
+  }
+}
+
+async function boundedResearchBody(request: NextRequest) {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let body = "";
+  let bytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return body + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > 24_000) {
+        await reader.cancel();
+        throw new ApiHttpError(
+          413,
+          null,
+          "request_too_large",
+          "The research request is too large.",
+        );
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
   }
 }
 
@@ -113,11 +165,15 @@ async function jsonRoute(
   const query = new URLSearchParams();
   if (
     method === "GET" &&
-    /\/(?:documents|chunk-sets|chunks|embedding-sets)$/.test(resource)
+    /\/(?:documents|chunk-sets|chunks|embedding-sets|conversations|messages)$/.test(
+      resource,
+    )
   ) {
-    const names = resource.endsWith("/documents")
-      ? ["page", "page_size", "q", "storage_status"]
-      : ["page", "page_size"];
+    const names = resource.endsWith("/research/documents")
+      ? ["page", "strategy"]
+      : resource.endsWith("/documents")
+        ? ["page", "page_size", "q", "storage_status"]
+        : ["page", "page_size"];
     for (const name of names) {
       const value = request.nextUrl.searchParams.get(name);
       if (value !== null) query.set(name, value);

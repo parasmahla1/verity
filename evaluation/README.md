@@ -49,3 +49,20 @@ docker compose exec -T embedding-worker python -m app.services.embeddings.benchm
 ```
 
 The report includes the pinned profile, native chunk configurations, device and library versions, model loading, token validation, inference time, throughput and cache hits. Each batch size starts with an empty in-process cache and immediately repeats the same inputs with that cache populated. Later runs can use the already-loaded model. Persisted indexing metrics on the API record real database cache hits and insertion time. Neither experiment measures retrieval relevance.
+
+## Run the synthetic retrieval benchmark
+
+Generate the three self-authored PDFs and upload them to one test workspace. Index both native strategies. The corpus has 28 answerable questions and four unanswerable questions, with manually specified gold anchors in the canonical parsed elements.
+
+```bash
+PYTHONPATH=backend uv run --project backend --locked --extra embedding \
+  python evaluation/retrieval_benchmark.py --write-corpus /tmp/verity-retrieval-corpus
+
+PYTHONPATH=backend uv run --project backend --locked --extra embedding \
+  python evaluation/retrieval_benchmark.py --workspace-id WORKSPACE_UUID \
+  --doc water WATER_UUID --doc forest FOREST_UUID --doc coastal COASTAL_UUID
+```
+
+Use one pinned parser and the same text corpus for all modes. A chunk matches a gold passage when its primary segments cover at least half of that passage's canonical code-point interval. Repeated overlap does not earn credit again. Recall counts discovered gold passages. Precision uses the requested K as its denominator and grants gain only for a newly discovered passage. MRR uses the first matching rank and nDCG uses binary novel-evidence gain. Unanswerable items contribute to latency and ANN agreement but are excluded from relevance metrics. HNSW agreement is overlap with the exact Top-K for the same strategy. The report records exact fallback counts as well as agreement.
+
+For a disposable integration run with actual BGE, use the isolated database settings from the embedding guide and run `VERITY_REAL_EMBEDDING=1 uv run --project backend --locked --extra embedding pytest backend/tests/integration/test_retrieval.py -m real_embedding`. Set `VERITY_RETRIEVAL_REPORT` to write the benchmark JSON.

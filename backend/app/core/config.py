@@ -94,6 +94,21 @@ class Settings(BaseSettings):
     embedding_cpu_threads: int = Field(default=2, ge=1, le=8)
     embedding_chunk_tokens: int = Field(default=480, ge=65, le=512)
 
+    retrieval_default_mode: Literal["exact", "approximate"] = "exact"
+    retrieval_default_strategy: Literal["fixed", "structure"] = "fixed"
+    retrieval_default_top_k: int = Field(default=8, ge=1, le=30)
+    retrieval_max_top_k: int = Field(default=30, ge=1, le=30)
+    retrieval_hnsw_ef_search: int = Field(default=80, ge=1, le=1000)
+    retrieval_context_token_budget: int = Field(default=24000, ge=2048, le=96000)
+    retrieval_max_question_length: int = Field(default=2000, ge=32, le=4000)
+    retrieval_max_concurrent_queries: int = Field(default=2, ge=1, le=8)
+    retrieval_embedding_timeout_seconds: int = Field(default=45, ge=1, le=90)
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", pattern=r"^gemini-[a-z0-9.-]+$")
+    llm_max_output_tokens: int = Field(default=768, ge=128, le=4096)
+    llm_request_timeout_seconds: int = Field(default=35, ge=2, le=90)
+    llm_max_retries: int = Field(default=1, ge=0, le=2)
+
     @field_validator("database_url")
     @classmethod
     def use_psycopg(cls, value: PostgresDsn) -> PostgresDsn:
@@ -150,6 +165,10 @@ class Settings(BaseSettings):
             raise ValueError("Chunk execution lease must exceed the hard task time limit")
         if self.embedding_timeout_seconds + 10 >= self.embedding_lease_seconds:
             raise ValueError("Embedding execution lease must exceed the hard task limit")
+        if self.retrieval_default_top_k > self.retrieval_max_top_k:
+            raise ValueError("The default Top-K exceeds the configured maximum")
+        if self.llm_max_output_tokens + 1024 >= self.retrieval_context_token_budget:
+            raise ValueError("The context budget must reserve space for prompt and model output")
         if self.document_parser_provider == "docling" and self.docling_artifacts_path is None:
             raise ValueError("Set DOCLING_ARTIFACTS_PATH to preinstalled local model files")
         return self

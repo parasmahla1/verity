@@ -29,6 +29,10 @@ Revision `0002_workspaces` adds `users`, `workspaces`, `workspace_members`, and 
 
 The current isolation layer is application authorization backed by database constraints. PostgreSQL row-level security remains a possible defense-in-depth layer for future tenant-owned resources. Workspace ownership transfer and lifecycle cleanup for future documents and stored objects require separate designs.
 
+## Private research
+
+Workspace owners, editors and viewers can search authorized documents and manage their own conversations. Every conversation and trace lookup requires current membership and creator ownership. Membership loss removes access, including access to an existing private conversation. Workspace owners have the same creator restriction. [Research APIs and source handling](retrieval.md)
+
 ## Invitations
 
 Owners create editor or viewer invitations for a normalized email address. The link is returned once for manual sharing. PostgreSQL stores a digest of the random token, plus status and expiry. Invitations default to seven days and only one active pending invitation may exist per workspace and email. The API reports elapsed pending invitations as expired, and retires an expired row when issuing a replacement.

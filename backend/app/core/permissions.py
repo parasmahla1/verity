@@ -12,6 +12,8 @@ class Permission(StrEnum):
     MEMBERS_UPDATE = "members:update"
     MEMBERS_REMOVE = "members:remove"
     INVITATIONS_REVOKE = "invitations:revoke"
+    RESEARCH_QUERY = "research:query"
+    CONVERSATIONS_MANAGE = "conversations:manage"
     DOCUMENTS_READ = "documents:read"
     DOCUMENTS_UPLOAD = "documents:upload"
     DOCUMENTS_UPDATE = "documents:update"
@@ -25,6 +27,8 @@ _READ = frozenset(
         Permission.WORKSPACE_READ,
         Permission.MEMBERS_READ,
         Permission.DOCUMENTS_READ,
+        Permission.RESEARCH_QUERY,
+        Permission.CONVERSATIONS_MANAGE,
         Permission.DOCUMENTS_DOWNLOAD,
     }
 )

@@ -48,6 +48,18 @@ test("the authenticated proxy permits workspace operations and blocks arbitrary 
   assert.equal(isWorkspaceRoute("GET", [...document, "reprocess"]), false);
   assert.equal(isWorkspaceRoute("GET", [...document, "chunking"]), true);
   assert.equal(isWorkspaceRoute("GET", [...document, "indexing"]), true);
+  const conversation = ["workspaces", id, "conversations", id, "messages"];
+  assert.equal(isWorkspaceRoute("POST", conversation), true);
+  assert.equal(isWorkspaceRoute("GET", conversation), true);
+  assert.equal(isWorkspaceRoute("POST", ["workspaces", id, "search"]), true);
+  assert.equal(
+    isWorkspaceRoute("GET", ["workspaces", id, "retrieval-runs", id]),
+    true,
+  );
+  assert.equal(
+    isWorkspaceRoute("POST", ["workspaces", id, "retrieval-runs", id]),
+    false,
+  );
   assert.equal(isWorkspaceRoute("GET", [...document, "embedding-sets"]), true);
   assert.equal(
     isWorkspaceRoute("POST", [...document, "indexing", "reprocess"]),

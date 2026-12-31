@@ -54,3 +54,21 @@ export async function authenticatedDownload(
     redirect: "error",
   });
 }
+
+export async function authenticatedResearch(
+  path: `/${string}`,
+  body: string,
+  signal: AbortSignal,
+) {
+  return fetch(`${getApiBaseUrl()}${path}`, {
+    method: "POST",
+    signal,
+    headers: await authorizationHeaders({
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    }),
+    body,
+    cache: "no-store",
+    redirect: "error",
+  });
+}

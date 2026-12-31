@@ -133,7 +133,9 @@ def database(postgres):
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE chunk_embeddings, embedding_sets, embedding_profiles, "
+                "TRUNCATE research_citations, research_messages, retrieval_candidates, "
+                "retrieval_runs, conversations, "
+                "chunk_embeddings, embedding_sets, embedding_profiles, "
                 "document_chunks, chunk_sets, parsed_elements, parsed_pages, "
                 "parsed_documents, ingestion_jobs, "
                 "documents, workspace_invitations, workspace_members, workspaces, users"

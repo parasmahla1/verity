@@ -67,7 +67,11 @@ For standalone Next.js development, also put the Clerk publishable and secret ke
 
 ## Manage PDFs
 
-After signing in, open a workspace's **Documents** page. Owners and editors can upload, rename, reprocess, or delete PDFs. Viewers can browse and download them and inspect processing status. Processing details show PDF parsing and provide a paginated chunk inspector. Workspaces must be cleared of document records before deletion. The default upload limit is 25 MiB. [Document API and storage lifecycle](docs/documents.md) · [Ingestion, parser setup, and recovery](docs/ingestion.md) · [Chunking and inspection](docs/chunking.md) · [Local embeddings and indexing](docs/embeddings.md)
+After signing in, open a workspace's **Documents** page. Owners and editors can upload, rename, reprocess, or delete PDFs. Viewers can browse and download them and inspect processing status. Processing details show PDF parsing and provide a paginated chunk inspector. Workspaces must be cleared of document records before deletion. The default upload limit is 25 MiB. [Document API and storage lifecycle](docs/documents.md) · [Ingestion, parser setup, and recovery](docs/ingestion.md) · [Chunking and inspection](docs/chunking.md) · [Local embeddings and indexing](docs/embeddings.md) · [Semantic retrieval](docs/retrieval.md)
+
+## Research with indexed documents
+
+Run `make setup-embedding-model` and configure `GEMINI_API_KEY` in the ignored root `.env` for answer generation. Open **Research** in a workspace after documents finish indexing. Submitting a question sends selected excerpts to the configured Gemini provider. [Retrieval and query API](docs/retrieval.md) · [Generation and data handling](docs/generation.md)
 
 ## Run the applications independently
 

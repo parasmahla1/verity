@@ -39,6 +39,9 @@ class ChunkSet(Timestamps, Base):
             ondelete="CASCADE",
         ),
         UniqueConstraint("workspace_id", "document_id", "id", name="uq_chunk_set_scope"),
+        UniqueConstraint(
+            "workspace_id", "document_id", "parsed_document_id", "id", name="uq_chunk_set_source"
+        ),
         UniqueConstraint("parsed_document_id", "configuration_hash", name="uq_chunk_set_config"),
         CheckConstraint("strategy IN ('fixed', 'structure')", name="ck_chunk_set_strategy"),
         CheckConstraint(

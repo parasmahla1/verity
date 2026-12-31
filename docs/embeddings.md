@@ -53,7 +53,7 @@ Backfill queues missing default BGE chunk sets and compatible embeddings without
 
 ## Index and inspection
 
-The column is pgvector `vector(384)`. Migration creates a cosine HNSW index with `m=16` and `ef_construction=64`, plus relational indexes for tenancy, chunk lineage, and profile-scoped cache lookups. A future model with different dimensions needs a separate compatible layout or migration. Any future retrieval must resolve authorized workspace, selected documents, current parse, chunk configuration, completed embedding set and compatible profile before using vectors. Relational filters can reduce the candidate coverage of an approximate index.
+The column is pgvector `vector(384)`. Migration creates a cosine HNSW index with `m=16` and `ef_construction=64`, plus relational indexes for tenancy, chunk lineage, and profile-scoped cache lookups. A future model with different dimensions needs a separate compatible layout or migration. Semantic retrieval resolves authorized workspace, selected documents, current parse, chunk configuration, completed embedding set and compatible profile before using vectors. Relational filters can reduce the candidate coverage of an approximate index. [Exact and HNSW retrieval](retrieval.md)
 
 The document's **Processing details** panel shows indexing per strategy. A document is indexed when both selected compatible configurations for its active parsed snapshot have committed every vector. Indexing completion indicates that vectors are stored and does not measure retrieval or answer quality.
 

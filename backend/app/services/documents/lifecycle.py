@@ -19,6 +19,7 @@ from app.services.chunking.jobs import prepare_deletion as prepare_chunk_deletio
 from app.services.documents.uploads import ValidatedUpload
 from app.services.embeddings.jobs import prepare_deletion as prepare_embedding_deletion
 from app.services.ingestion.jobs import document_lock, prepare_deletion, queue_document
+from app.services.research.history import invalidate_source
 from app.services.storage import PDF_TYPE, ObjectMetadata, S3Storage, StorageError
 from app.services.workspaces import require_access
 
@@ -284,6 +285,7 @@ def delete_document(
             prepare_deletion(work, document)
             prepare_chunk_deletion(work, document)
             prepare_embedding_deletion(work, document)
+            invalidate_source(work, workspace_id, document_id)
             document.storage_status = StorageStatus.DELETING
             document.failure_code = None
         finish_delete(work, storage, document)

@@ -1,20 +1,24 @@
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const workspace = `workspaces/${UUID}`;
+const conversation = `${workspace}/conversations/${UUID}`;
 const document = `${workspace}/documents/${UUID}`;
 
 const routes = {
   GET: new RegExp(
-    `^(me|workspaces|${workspace}(?:/members|/invitations|/documents)?|${document}(?:/download|/ingestion|/indexing|/embedding-sets|/chunking|/chunk-sets(?:/${UUID}/chunks)?)?)$`,
+    `^(me|workspaces|${workspace}(?:/members|/invitations|/documents|/conversations|/research/documents|/retrieval-runs/${UUID})?|${conversation}(?:/messages)?|${document}(?:/download|/ingestion|/indexing|/embedding-sets|/chunking|/chunk-sets(?:/${UUID}/chunks)?)?)$`,
     "i",
   ),
   POST: new RegExp(
-    `^(workspaces|${workspace}/(?:leave|invitations)|${document}/(?:reprocess|chunking/reprocess|indexing/reprocess))$`,
+    `^(workspaces|${workspace}/(?:leave|invitations|conversations|search)|${conversation}/messages|${document}/(?:reprocess|chunking/reprocess|indexing/reprocess))$`,
     "i",
   ),
   HEAD: new RegExp(`^${document}/download$`, "i"),
-  PATCH: new RegExp(`^(${workspace}(?:/members/${UUID})?|${document})$`, "i"),
+  PATCH: new RegExp(
+    `^(${workspace}(?:/members/${UUID})?|${document}|${conversation})$`,
+    "i",
+  ),
   DELETE: new RegExp(
-    `^(${workspace}(?:/(?:members|invitations)/${UUID})?|${document})$`,
+    `^(${workspace}(?:/(?:members|invitations)/${UUID})?|${document}|${conversation})$`,
     "i",
   ),
 };
