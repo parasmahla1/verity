@@ -6,6 +6,8 @@ The current question and selected excerpts are sent to Gemini. Verity excludes c
 
 ## Evidence and citations
 
+The version 3 prompt can return a verbatim quotation for a cited excerpt. Verity validates the quote against the stored chunk, persists its offsets when unambiguous, and resolves PDF highlights from the original parsed spans. [Quotation validation and precision](citations.md)
+
 The selected search profile supplies the final ranked passages. Verity removes exact duplicates and suppresses candidates that repeat at least 85% of their primary source offsets within the same version. It budgets complete passages in rank order using a conservative estimate of one token per UTF-8 byte, plus prompt instructions, schema, envelope and output reserve. This estimate differs from Gemini's tokenizer. Provider-reported usage is recorded separately. The trace includes passages excluded by the fusion pool, final Top-K, overlap, duplication, or budget. [Hybrid retrieval](hybrid-retrieval.md)
 
 The prompt supplies question and passage data in a JSON envelope separate from system instructions. Passage content is untrusted and the model has no tools. The backend assigns evidence IDs for each run and derives the citation list from inline references such as `[E1]` or `[E1, E2]`. Repeated references share one citation entry. Each inline reference must identify an excerpt in the supplied context. The backend resolves document names, pages, and excerpts from the persisted source mapping. Citation validation checks the existence and scope of the references. Prompt injection and unsupported claims remain limitations of this baseline.

@@ -52,6 +52,8 @@ Each parse publication creates durable work for both default chunking strategies
 
 The API defaults to local BGE and exact cosine search. PostgreSQL also ranks chunk text with its English full-text dictionary and a GIN index. Both search branches read from the same eligible corpus snapshot. Hybrid search combines rank positions with Reciprocal Rank Fusion. The optional local BGE cross-encoder scores the fused pool before the API selects evidence for generation. The API releases database transactions during model inference and verifies current access and source versions before saving or publishing evidence. Private conversations and the bearer-authenticated SSE proxy retain the existing request lifecycle. [Retrieval](retrieval.md) · [Hybrid search](hybrid-retrieval.md) · [Generation](generation.md)
 
+Research links citations to the original PDF through stored quote offsets and parsed spans. The same authenticated range-streaming viewer serves the document library. [Citation flow](citations.md) · [PDF viewer](pdf-viewer.md)
+
 ## Planned grounding and comparison
 
 1. Preserve competing evidence across source versions during comparison.

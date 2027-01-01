@@ -118,3 +118,15 @@ The held-out split included 36 answerable and four unanswerable questions.
 The fused pool covered all held-out gold passages before the final Top-8 cutoff. Reranking raised Recall@1 from 0.4583 to 0.7083 and recovered the missing evidence by Top-8. The held-out reranker averaged 18.12 native input pairs per question. Its warmed inference p50 and p95 were 12.00 s and 17.79 s. Its first load in the benchmark process took 3.01 s. The benchmark recorded zero failed reranking runs and zero vector fallbacks.
 
 Keep exact semantic search as the application default pending real-corpus results. On this fixture, compact hybrid was the stronger interactive profile for a modest latency increase over semantic structure-aware search. Reranking is useful as an opt-in when source ordering and evidence coverage justify the CPU time. The development ranking regression and the small synthetic corpus limit the conclusions.
+
+## Reproduce citation localisation
+
+From the repository root, generate the synthetic fixtures and run the cross-engine geometry assertions.
+
+```bash
+PYTHONPATH=backend uv run --project backend --locked python evaluation/citation_localization.py /tmp/verity-pdf-evaluation
+cd apps/web
+VERITY_CITATION_FIXTURE=/tmp/verity-pdf-evaluation node --test tests/pdf-geometry.test.mjs
+```
+
+The local run passed 12 of 12 precision and page-location cases. Ten quotes matched uniquely, and the absent and ambiguous repeated quotes fell back to the source passage. Four rotated or cropped page fixtures also matched PDF.js text positions at all three zoom levels, for 12 successful projections. A separate synthetic PDF checked equivalent viewport rectangles with a nonzero media box origin. The fixture runner tests source location and records no measure of claim support.

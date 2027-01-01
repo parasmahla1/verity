@@ -1,5 +1,7 @@
 # Document chunking
 
+Passage citations translate half-open chunk offsets through primary segments to canonical parsed text. Generated separators and contextual headings cannot establish exact locations. [Citation localisation](citations.md)
+
 Each successful parse transaction creates both baseline chunk sets for the new parsed snapshot. When indexing is enabled, the transaction also queues the two BGE-native configurations. [Embedding-compatible chunks](embeddings.md) The dispatcher sends the set IDs to Celery after commit. The worker reads canonical parsed elements from PostgreSQL in reading order. The original PDF stays in its private bucket. The chunker runs locally without contacting a model provider.
 
 ## Strategies and token budgets

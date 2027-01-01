@@ -49,6 +49,7 @@ jobs:
       - run: uv run --project backend --locked ruff check backend infrastructure/docker/smoke.py evaluation
       - run: uv run --project backend --locked ruff format --check backend infrastructure/docker/smoke.py evaluation
       - run: uv run --project backend --locked pytest backend -m "not integration and not docling and not real_embedding and not real_reranker"
+      - run: PYTHONPATH=backend uv run --project backend --locked python evaluation/citation_localization.py /tmp/verity-citation-fixtures
       - name: Start isolated MinIO
         run: |
           docker build -f infrastructure/docker/minio.Dockerfile -t verity-ci-minio infrastructure/docker

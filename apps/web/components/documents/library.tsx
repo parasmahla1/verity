@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 
 import { ProcessingDetails } from "@/components/documents/processing";
+import { PdfViewer } from "@/components/pdf/viewer";
 import { DocumentUploads } from "@/components/documents/uploads";
 import {
   Button,
@@ -65,6 +66,8 @@ function Library({
   const [downloadError, setDownloadError] = useState<Error | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [details, setDetails] = useState<Document | null>(null);
+  const [preview, setPreview] = useState<Document | null>(null);
+  const previewDialog = useRef<HTMLDialogElement>(null);
   const detailsDialog = useRef<HTMLDialogElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const cache = useQueryClient();
@@ -242,6 +245,17 @@ function Library({
               )}
               {document.storage_status === "uploaded" && (
                 <Button
+                  aria-label={`Preview ${document.name}`}
+                  onClick={() => {
+                    setPreview(document);
+                    previewDialog.current?.showModal();
+                  }}
+                >
+                  Preview
+                </Button>
+              )}
+              {document.storage_status === "uploaded" && (
+                <Button
                   aria-label={`Download ${document.name}`}
                   disabled={downloading !== null}
                   onClick={() => void download(document)}
@@ -352,6 +366,21 @@ function Library({
               </Button>
             </div>
           </form>
+        )}
+      </dialog>
+      <dialog
+        ref={previewDialog}
+        onClose={() => setPreview(null)}
+        aria-label="Document preview"
+        className="m-auto max-h-[92dvh] w-[min(72rem,calc(100%-1rem))] overflow-auto rounded-lg border bg-card text-card-foreground backdrop:bg-black/40"
+      >
+        {preview && (
+          <PdfViewer
+            title={preview.name}
+            contentUrl={`/api/verity${path}/${preview.id}/content`}
+            downloadUrl={`/api/verity${path}/${preview.id}/download`}
+            close={() => previewDialog.current?.close()}
+          />
         )}
       </dialog>
       <dialog

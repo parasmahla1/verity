@@ -5,12 +5,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { EvidencePanel } from "@/components/research/evidence";
 import { RetrievalTrace } from "@/components/research/trace";
 import { Button, Feedback, primary } from "@/components/workspaces/forms";
 import { ApiHttpError } from "@/lib/api-client";
 import {
   retrievalProfiles,
   streamQuestion,
+  type Citation,
   type RetrievalProfile,
   type Turn,
 } from "@/lib/research";
@@ -167,6 +169,13 @@ function ConversationView({
   const [page, setPage] = useState(1);
   const [docPage, setDocPage] = useState(1);
   const [question, setQuestion] = useState("");
+  const [evidence, setEvidence] = useState<Citation | null>(null);
+  const evidencePanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (evidence && window.matchMedia?.("(max-width: 1279px)").matches) {
+      evidencePanel.current?.scrollIntoView({ block: "start" });
+    }
+  }, [evidence]);
   const [name, setName] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [strategy, setStrategy] = useState<"fixed" | "structure">("fixed");
@@ -317,7 +326,7 @@ function ConversationView({
   const unavailable = info.error ?? history.error ?? documents.error;
   if (info.isError || history.isError) return <Feedback error={unavailable} />;
 
-  return (
+  const conversation = (
     <div className="min-w-0 space-y-5 rounded-lg border bg-card p-4 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto font-semibold break-words">
@@ -400,7 +409,12 @@ function ConversationView({
             )}
             {turn.answer && (
               <>
-                <AnswerText text={turn.answer.text} />
+                <AnswerText
+                  text={turn.answer.text}
+                  citations={turn.answer.citations}
+                  selected={evidence}
+                  open={setEvidence}
+                />
                 {turn.answer.limitations.map((message, index) => (
                   <p key={index} className="text-sm text-muted-foreground">
                     {message}
@@ -428,6 +442,11 @@ function ConversationView({
                     <blockquote className="mt-2 whitespace-pre-wrap break-words">
                       {source.text}
                     </blockquote>
+                    {source.message_id && (
+                      <Button onClick={() => setEvidence(source)}>
+                        Open cited PDF
+                      </Button>
+                    )}
                   </details>
                 ))}
               </>
@@ -620,22 +639,85 @@ function ConversationView({
       </form>
     </div>
   );
+
+  return (
+    <div className={evidence ? "grid min-w-0 gap-4 xl:grid-cols-2" : "min-w-0"}>
+      {evidence && (
+        <div
+          ref={evidencePanel}
+          className="min-w-0 xl:order-last xl:sticky xl:top-3 xl:self-start"
+        >
+          <EvidencePanel
+            root={root}
+            path={path}
+            conversation={id}
+            source={evidence}
+            close={() => setEvidence(null)}
+          />
+        </div>
+      )}
+      {conversation}
+    </div>
+  );
 }
 
-function AnswerText({ text }: { text: string }) {
+function AnswerText({
+  text,
+  citations,
+  selected,
+  open,
+}: {
+  text: string;
+  citations: Citation[];
+  selected: Citation | null;
+  open: (source: Citation) => void;
+}) {
+  const sources = new Map(
+    citations.map((source, index) => [
+      source.evidence_id,
+      { source, number: index + 1 },
+    ]),
+  );
   return (
     <div className="space-y-2 break-words">
       {text.split(/\n{2,}/).map((paragraph, index) => (
         <p key={index} className="whitespace-pre-wrap">
-          {paragraph
-            .split(/(\*\*[^*\n]+\*\*)/g)
-            .map((part, i) =>
-              part.startsWith("**") && part.endsWith("**") ? (
-                <strong key={i}>{part.slice(2, -2)}</strong>
-              ) : (
-                part
-              ),
-            )}
+          {paragraph.split(/(\*\*[^*\n]+\*\*)/g).map((part, i) => {
+            const bold = part.startsWith("**") && part.endsWith("**");
+            const fragments = (bold ? part.slice(2, -2) : part)
+              .split(/(\[\s*E\d+(?:(?:\s*[,;]\s*|\s+)E\d+)*\s*\](?!\())/g)
+              .map((fragment, j) => {
+                if (j % 2 === 0) return fragment;
+                const references = [...fragment.matchAll(/E\d+/g)].map(
+                  ([reference]) => sources.get(reference),
+                );
+                if (references.some((item) => !item?.source.message_id))
+                  return fragment;
+                return references.map(
+                  (item, citationIndex) =>
+                    item && (
+                      <button
+                        key={`${j}:${citationIndex}`}
+                        type="button"
+                        className="rounded px-0.5 text-primary underline aria-pressed:bg-muted"
+                        aria-label={`Citation ${item.number}, ${item.source.document_name}`}
+                        aria-pressed={
+                          selected?.message_id === item.source.message_id &&
+                          selected?.evidence_id === item.source.evidence_id
+                        }
+                        onClick={() => open(item.source)}
+                      >
+                        [{item.number}]
+                      </button>
+                    ),
+                );
+              });
+            return bold ? (
+              <strong key={i}>{fragments}</strong>
+            ) : (
+              <span key={i}>{fragments}</span>
+            );
+          })}
         </p>
       ))}
     </div>

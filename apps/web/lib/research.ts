@@ -2,6 +2,8 @@ import { apiError, type JsonValue } from "@/lib/api-client";
 
 export type Citation = {
   evidence_id: string;
+  message_id: string;
+  document_id: string;
   document_name: string;
   page_start: number | null;
   page_end: number | null;

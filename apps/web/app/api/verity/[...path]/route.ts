@@ -47,14 +47,22 @@ async function route(
   try {
     if (
       method === "HEAD" ||
-      (method === "GET" && resource.endsWith("/download"))
+      (method === "GET" && /\/(?:download|content)$/.test(resource))
     ) {
+      const forwarded = new Headers();
+      if (resource.endsWith("/content")) {
+        for (const name of ["range", "if-range"]) {
+          const value = request.headers.get(name);
+          if (value !== null) forwarded.set(name, value);
+        }
+      }
       const upstream = await authenticatedDownload(
         `/api/v1/${resource}`,
         method,
         request.signal,
+        forwarded,
       );
-      if (!upstream.ok) {
+      if (!upstream.ok && upstream.status !== 416) {
         throw apiError(
           upstream.status,
           upstream.headers.get("X-Request-ID"),
@@ -66,6 +74,9 @@ async function route(
         "content-type",
         "content-disposition",
         "content-length",
+        "content-range",
+        "accept-ranges",
+        "etag",
         "x-content-type-options",
         "x-request-id",
       ]) {

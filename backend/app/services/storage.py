@@ -116,13 +116,20 @@ class S3Storage:
             raise StorageError("Object metadata could not be read") from None
 
     def download(self, key: str) -> tuple[ObjectMetadata, StreamingBody]:
+        metadata, _, body = self._download(key)
+        return metadata, body
+
+    def download_range(self, key: str, start: int, end: int):
+        return self._download(key, Range=f"bytes={start}-{end}")
+
+    def _download(self, key: str, **options):
         try:
-            response = self.client.get_object(Bucket=self.settings.s3_bucket, Key=key)
+            response = self.client.get_object(Bucket=self.settings.s3_bucket, Key=key, **options)
         except (ClientError, BotoCoreError, OSError):
             raise StorageError("Object could not be opened") from None
         body = response["Body"]
         try:
-            return object_metadata(response), body
+            return object_metadata(response), response.get("ContentRange"), body
         except (KeyError, TypeError):
             body.close()
             raise StorageError("Object metadata could not be read") from None

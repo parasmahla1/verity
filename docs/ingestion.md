@@ -1,5 +1,7 @@
 # Asynchronous PDF ingestion
 
+The evidence viewer projects stored unrotated, crop-relative source boxes into the PDF.js viewport. [Coordinate contract](pdf-viewer.md#coordinates-and-rendering)
+
 A successful upload commits its document row and a pending ingestion job in the same PostgreSQL transaction. The ingestion dispatcher periodically reserves eligible job deliveries and publishes their IDs to Celery after committing the reservation. Redis transports tasks. PostgreSQL records the latest document status, attempts, failures, and parsed results. An outage can delay delivery without reversing the upload. A delivery reservation expires, so a pending job can be published again even if the dispatcher stopped between reservation and publication.
 
 ## Job lifecycle

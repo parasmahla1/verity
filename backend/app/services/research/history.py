@@ -13,6 +13,7 @@ from app.models.chunks import DocumentChunk
 from app.models.documents import Document, StorageStatus
 from app.models.research import Candidate, Citation, Conversation, Message, RetrievalRun
 from app.models.workspaces import User
+from app.services.research.citations import quote_offsets
 from app.services.research.generation import PROMPT_VERSION, Answer, Context
 from app.services.research.hybrid import Ranking, RetrievalResult
 from app.services.research.retrieval import (
@@ -294,12 +295,44 @@ def finish(
         )
         db.add(message)
         db.flush()
-        db.add_all(
-            [
-                Citation(message_id=message.id, run_id=run_id, evidence_id=evidence)
-                for evidence in answer.evidence_ids
-            ]
+        quotes: dict[str, list[str]] = {}
+        for item in answer.citations:
+            quotes.setdefault(item.evidence_id, []).append(item.quote)
+        quoted_chunks = (
+            dict(
+                db.execute(
+                    select(Candidate.evidence_id, DocumentChunk.text)
+                    .join(
+                        DocumentChunk,
+                        and_(
+                            DocumentChunk.id == Candidate.chunk_id,
+                            DocumentChunk.chunk_set_id == Candidate.chunk_set_id,
+                        ),
+                    )
+                    .where(Candidate.run_id == run_id, Candidate.evidence_id.in_(quotes))
+                )
+                .tuples()
+                .all()
+            )
+            if quotes
+            else {}
         )
+        for evidence in answer.evidence_ids:
+            supplied = quotes.get(evidence, [])
+            start, end = (
+                quote_offsets(quoted_chunks[evidence], supplied[0])
+                if len(supplied) == 1 and evidence in quoted_chunks
+                else None
+            ) or (None, None)
+            db.add(
+                Citation(
+                    message_id=message.id,
+                    run_id=run_id,
+                    evidence_id=evidence,
+                    quote_start=start,
+                    quote_end=end,
+                )
+            )
         row.status = "completed"
         row.metrics = metrics
         row.llm_profile = profile
@@ -342,7 +375,7 @@ def invalidate_source(db: Session, workspace: UUID, document: UUID):
         stop(row, "invalidated", "source_unavailable")
 
 
-def sources(db: Session, row: RetrievalRun, *, citations=False):
+def sources(db: Session, row: RetrievalRun, *, message_id: UUID | None = None):
     statement = (
         select(Candidate, DocumentChunk, Document.name)
         .join(
@@ -367,7 +400,7 @@ def sources(db: Session, row: RetrievalRun, *, citations=False):
         .order_by(Candidate.rank)
     )
     cited_ids = select(Citation.evidence_id).where(Citation.run_id == row.id)
-    if citations:
+    if message_id is not None:
         statement = statement.where(Candidate.evidence_id.in_(cited_ids))
     cited = set(db.scalars(cited_ids))
     result = []
@@ -389,7 +422,8 @@ def sources(db: Session, row: RetrievalRun, *, citations=False):
             "exclusion_reason": candidate.exclusion_reason,
             "cited": candidate.evidence_id in cited,
         }
-        if citations:
+        if message_id is not None:
+            item["message_id"] = message_id
             item["text"] = chunk.text
             item["source_segments"] = chunk.source_segments
         else:
@@ -429,7 +463,7 @@ def turn(db: Session, row: RetrievalRun):
             "text": answer.content,
             "status": answer.answer_status,
             "limitations": answer.limitations,
-            "citations": sources(db, row, citations=True),
+            "citations": sources(db, row, message_id=answer.id),
         }
         if answer and status == "completed"
         else None,

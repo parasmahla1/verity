@@ -1,5 +1,7 @@
 # Workspace document library
 
+**Preview** loads the checked original through the authenticated content route. **Download** uses the attachment route. [Private PDF viewer and byte ranges](pdf-viewer.md)
+
 Open **Documents** in a workspace to browse and search PDF metadata. Owners and editors can upload, rename, and delete PDFs. Viewers can list, inspect, and download them. Every request checks current workspace membership and permission in FastAPI. Document lookups include both the workspace ID and the document ID.
 
 | Permission | Owner | Editor | Viewer |

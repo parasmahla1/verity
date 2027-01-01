@@ -45,11 +45,12 @@ export async function authenticatedDownload(
   path: `/${string}`,
   method: "GET" | "HEAD",
   signal: AbortSignal,
+  headers?: HeadersInit,
 ) {
   return fetch(`${getApiBaseUrl()}${path}`, {
     method,
     signal,
-    headers: await authorizationHeaders(),
+    headers: await authorizationHeaders(headers),
     cache: "no-store",
     redirect: "error",
   });

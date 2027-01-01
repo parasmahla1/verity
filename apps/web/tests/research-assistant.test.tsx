@@ -27,6 +27,20 @@ vi.mock("@/lib/research", async (original) => ({
   ...(await original<typeof import("@/lib/research")>()),
   streamQuestion,
 }));
+vi.mock("@/components/pdf/viewer", () => ({
+  PdfViewer: ({
+    contentUrl,
+    close,
+  }: {
+    contentUrl: string;
+    close: () => void;
+  }) => (
+    <div>
+      <p>{contentUrl}</p>
+      <button onClick={close}>Close PDF</button>
+    </div>
+  ),
+}));
 
 const first = "workspace-1";
 const second = "workspace-2";
@@ -77,6 +91,8 @@ function setup(
                         citations: [
                           {
                             evidence_id: "E1",
+                            message_id: "answer-1",
+                            document_id: "indexed-doc",
                             document_name: "Research.pdf",
                             page_start: 1,
                             page_end: 2,
@@ -116,6 +132,17 @@ function setup(
             },
           ],
         };
+      if (path.endsWith("/messages/answer-1/citations/E1")) {
+        return {
+          document_id: "indexed-doc",
+          document_name: "Research.pdf",
+          availability: "available",
+          precision: "page_only",
+          pages: [{ page_number: 2, precision: "page_only", regions: [] }],
+          section_path: ["Results"],
+          quote: "The basin lost 18 mL.",
+        };
+      }
       return thread;
     },
   );
@@ -218,6 +245,16 @@ it("streams a scoped question once, then shows safe cited passages and retrieval
   await act(async () => app.finish());
   expect(await screen.findByText("Eighteen")).toBeTruthy();
   expect(document.querySelector("img")).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Citation 1, Research.pdf" }),
+  );
+  expect(await screen.findByText("Page only · Pages 2")).toBeTruthy();
+  expect(
+    screen.getByText(
+      `/api/verity/workspaces/${first}/documents/indexed-doc/content`,
+    ),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close PDF" }));
   fireEvent.click(screen.getByText(/\[E1\] Research.pdf/));
   expect(screen.getByText("The basin lost 18 mL.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Show retrieval trace" }));

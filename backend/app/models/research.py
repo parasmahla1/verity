@@ -149,6 +149,12 @@ class Citation(Base):
             ondelete="CASCADE",
         ),
         CheckConstraint("role = 'assistant'", name="ck_research_citation_role"),
+        CheckConstraint(
+            "(quote_start IS NULL AND quote_end IS NULL) OR "
+            "(quote_start IS NOT NULL AND quote_end IS NOT NULL AND "
+            "quote_start >= 0 AND quote_end > quote_start)",
+            name="ck_research_citation_quote_offsets",
+        ),
         Index("ix_research_citation_candidate", "run_id", "evidence_id"),
     )
 
@@ -156,3 +162,5 @@ class Citation(Base):
     evidence_id: Mapped[str] = mapped_column(String(8), primary_key=True)
     run_id: Mapped[UUID]
     role: Mapped[str] = mapped_column(String(12), default="assistant")
+    quote_start: Mapped[int | None]
+    quote_end: Mapped[int | None]

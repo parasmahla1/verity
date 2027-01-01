@@ -79,8 +79,10 @@ def api_client(settings, database):
     return TestClient(app)
 
 
-def request(api, method, route, user="owner", **kwargs):
-    return api.request(method, f"/api/v1{route}", headers={"X-Test-User": user}, **kwargs)
+def request(api, method, route, user="owner", *, headers=None, **kwargs):
+    return api.request(
+        method, f"/api/v1{route}", headers={"X-Test-User": user} | (headers or {}), **kwargs
+    )
 
 
 def workspace(api, user="owner"):
@@ -438,10 +440,44 @@ def test_real_minio_happy_path_privacy_and_consistency(settings, database):
             assert upload(client, path, data).status_code == 409
             uri = f"{path}/documents/{row.id}"
             assert request(client, "GET", uri + "/download").content == data
+            preview = uri + "/content"
+            complete = request(client, "GET", preview)
+            assert complete.status_code == 200 and complete.content == data
+            assert complete.headers["content-type"] == PDF_TYPE
+            assert complete.headers["content-disposition"] == "inline"
+            assert complete.headers["cache-control"] == "private, no-store"
+            assert complete.headers["accept-ranges"] == "bytes"
+            head = request(client, "HEAD", preview, headers={"Range": "bytes=0-1"})
+            assert head.status_code == 200 and head.content == b""
+            assert int(head.headers["content-length"]) == len(data)
+            for value, start, end in (
+                ("bytes=7-40", 7, 40),
+                (f"bytes={len(data) - 22}-", len(data) - 22, len(data) - 1),
+                ("bytes=-31", len(data) - 31, len(data) - 1),
+            ):
+                partial = request(
+                    client,
+                    "GET",
+                    preview,
+                    headers={"Range": value, "If-Range": head.headers["etag"]},
+                )
+                assert partial.status_code == 206 and partial.content == data[start : end + 1]
+                assert partial.headers["content-range"] == f"bytes {start}-{end}/{len(data)}"
+                assert int(partial.headers["content-length"]) == end - start + 1
+            for value in (f"bytes={len(data)}-", "bytes=0-1,3-4", "bytes=x-1", "bytes=-0"):
+                rejected = request(client, "GET", preview, headers={"Range": value})
+                assert rejected.status_code == 416
+                assert rejected.headers["content-range"] == f"bytes */{len(data)}"
+            changed = request(
+                client, "GET", preview, headers={"Range": "bytes=0-1", "If-Range": '"older"'}
+            )
+            assert changed.status_code == 200 and changed.content == data
+            assert request(client, "GET", preview, "other").status_code == 404
             response = httpx2.get(f"{endpoint.rstrip('/')}/{bucket}/{row.storage_key}", timeout=5)
             assert response.status_code == 403
             assert request(client, "DELETE", uri).status_code == 204
             assert s3.stat(row.storage_key) is None
+            assert request(client, "GET", preview).status_code == 404
             assert upload(client, path, data).status_code == 201
     finally:
         for item in s3.client.list_objects_v2(Bucket=bucket).get("Contents", []):

@@ -1,11 +1,12 @@
 import asyncio
+import logging
 from contextlib import suppress
 from dataclasses import asdict
 from typing import Annotated
 from uuid import UUID
 
 from anyio import CancelScope
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -19,12 +20,14 @@ from app.embedding.profile import BGE
 from app.models.documents import Document, StorageStatus
 from app.models.research import Conversation, RetrievalRun
 from app.services.research import execution, history
+from app.services.research.citations import ResolvedCitation, resolve
 from app.services.research.retrieval import QuestionRequest, SearchRequest, configure, eligible_sets
 from app.services.workspaces import require_access
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["research"])
 Page = Annotated[int, Query(ge=1, le=1000)]
 PRIVATE = {"Cache-Control": "private, no-store"}
+logger = logging.getLogger(__name__)
 
 
 class ConversationInput(BaseModel):
@@ -143,6 +146,33 @@ def messages(
             "page": page,
             "has_next": len(rows) > 10,
         }
+
+
+@router.get("/conversations/{conversation_id}/messages/{message_id}/citations/{evidence_id}")
+def citation(
+    workspace_id: UUID,
+    conversation_id: UUID,
+    message_id: UUID,
+    evidence_id: Annotated[str, Path(pattern=r"^E[1-9][0-9]{0,6}$")],
+    db: DatabaseSession,
+    user: CurrentUser,
+    response: Response,
+) -> ResolvedCitation:
+    response.headers.update(PRIVATE)
+    with db.begin():
+        history.owner(db, workspace_id, user, conversation_id, write=True)
+        evidence = resolve(db, workspace_id, conversation_id, message_id, evidence_id)
+    logger.info(
+        "Citation resolved",
+        extra={
+            "fields": {
+                "message_id": str(message_id),
+                "precision": evidence.precision,
+                "page_count": len(evidence.pages),
+            }
+        },
+    )
+    return evidence
 
 
 def traced(db, workspace, user, identity):
