@@ -11,10 +11,19 @@ from app.core.exceptions import ApplicationError
 from app.core.permissions import Permission
 from app.models.chunks import DocumentChunk
 from app.models.documents import Document, StorageStatus
-from app.models.research import Candidate, Citation, Conversation, Message, RetrievalRun
+from app.models.research import (
+    Candidate,
+    Citation,
+    Conversation,
+    Message,
+    RetrievalRun,
+    VerificationRun,
+)
 from app.models.workspaces import User
 from app.services.research.citations import quote_offsets
+from app.services.research.drafts import DRAFT_VERSION
 from app.services.research.generation import PROMPT_VERSION, Answer, Context
+from app.services.research.grounding import Grounded
 from app.services.research.hybrid import Ranking, RetrievalResult
 from app.services.research.retrieval import (
     QuestionRequest,
@@ -106,6 +115,8 @@ def start(
     body: QuestionRequest,
     config: RetrievalConfig,
     lifetime: int,
+    strict: bool = False,
+    strict_allowed: bool = True,
 ):
     with db.begin():
         thread = owner(db, workspace, user, conversation, write=True)
@@ -114,6 +125,8 @@ def start(
         if body.retrieval_strategy is None:
             # Preserve idempotent replay of pre-hybrid requests.
             request.pop("retrieval_strategy")
+        if body.verification_mode is None:
+            request.pop("verification_mode")
         request_hash = sha256(dumps(request, sort_keys=True).encode()).hexdigest()
         duplicate = db.scalar(
             select(RetrievalRun).where(
@@ -129,6 +142,11 @@ def start(
                     "The request ID already belongs to a different question.",
                 )
             return duplicate.id, False
+        if strict and not strict_allowed:
+            raise ApplicationError(
+                422, "verification_disabled", "Evidence verification is not enabled."
+            )
+
         active = db.scalar(
             select(RetrievalRun.id)
             .where(
@@ -159,7 +177,8 @@ def start(
             request_id=body.request_id,
             request_hash=request_hash,
             status="pending",
-            configuration=config.record(),
+            configuration=config.record()
+            | {"verification_mode": "strict" if strict else "disabled"},
             configuration_hash=config.fingerprint,
             requested_scope={
                 "type": body.scope,
@@ -226,6 +245,7 @@ def stage(
     result: RetrievalResult,
     metrics: dict,
     profile: dict | None,
+    strict: bool = False,
 ):
     with db.begin():
         require_access(db, workspace, user, Permission.RESEARCH_QUERY, write=True)
@@ -235,7 +255,7 @@ def stage(
         ongoing(row)
         row.metrics = metrics
         row.llm_profile = profile
-        row.prompt_version = PROMPT_VERSION
+        row.prompt_version = DRAFT_VERSION if strict else PROMPT_VERSION
         row.status = "generating"
         selections = {item.source.chunk_id: item for item in context.selections}
         for rank, item in enumerate(result.candidates, 1):
@@ -275,6 +295,7 @@ def finish(
     answer: Answer,
     metrics: dict,
     profile: dict | None,
+    grounding: Grounded | None = None,
 ):
     with db.begin():
         require_access(db, workspace, user, Permission.RESEARCH_QUERY, write=True)
@@ -286,6 +307,8 @@ def finish(
         lock_sources(db, workspace, config, ids, pairs)
         row = run_for(db, workspace, user, run_id, lock=True)
         ongoing(row)
+        if (row.configuration.get("verification_mode") == "strict") != (grounding is not None):
+            raise ValueError("Answer publication does not match the reserved verification mode.")
         message = Message(
             run_id=run_id,
             role="assistant",
@@ -331,6 +354,18 @@ def finish(
                     evidence_id=evidence,
                     quote_start=start,
                     quote_end=end,
+                )
+            )
+        if grounding is not None:
+            record = grounding.record()
+            db.add(
+                VerificationRun(
+                    run_id=run_id,
+                    workspace_id=workspace,
+                    message_id=message.id,
+                    status=grounding.outcome,
+                    configuration_hash=record["summary"]["configuration_hash"],
+                    record=record,
                 )
             )
         row.status = "completed"
@@ -450,6 +485,13 @@ def turn(db: Session, row: RetrievalRun):
     if status in ACTIVE and row.expires_at <= datetime.now(UTC):
         status, code = "failed", "request_expired"
     question, answer = messages.get("user"), messages.get("assistant")
+    verification = {"mode": "disabled", "status": "not_verified"}
+    if answer and status == "completed" and row.configuration.get("verification_mode") == "strict":
+        grounding = db.get(VerificationRun, row.id)
+        if grounding is None:
+            # A historical or interrupted row cannot silently degrade to the baseline.
+            raise ValueError("Strict answer is missing its publication record.")
+        verification = grounding.record["summary"]
     return {
         "run_id": row.id,
         "request_id": row.request_id,
@@ -463,6 +505,7 @@ def turn(db: Session, row: RetrievalRun):
             "text": answer.content,
             "status": answer.answer_status,
             "limitations": answer.limitations,
+            "verification": verification,
             "citations": sources(db, row, message_id=answer.id),
         }
         if answer and status == "completed"

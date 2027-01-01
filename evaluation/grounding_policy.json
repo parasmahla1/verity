@@ -1,0 +1,32 @@
+{
+  "dataset_sha256": "c65c9b9612f55a0c39db80b2eae8a4eb31fc474b39badda6eb7bad645cb49351",
+  "configuration": {
+    "model": "cross-encoder/nli-MiniLM2-L6-H768",
+    "revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+    "labels": [
+      "contradiction",
+      "entailment",
+      "neutral"
+    ],
+    "sequence_limit": 512,
+    "window_overlap_tokens": 48,
+    "input_policy": "roberta-premise-hypothesis-v1",
+    "draft_schema": "verity-atomic-claims-v1",
+    "association_policy": "cited-then-context-one-bounded-comparison-v1",
+    "decision_policy": "complete-window-margin-and-quantity-v1",
+    "consistency_policy": "same-template-decimal-units-comparison-v1",
+    "publication_policy": "approved-claims-and-attributed-excerpts-v1",
+    "entailment": 0.95,
+    "contradiction": 0.9,
+    "entailment_margin": 0.5,
+    "contradiction_margin": 0.5,
+    "max_claims": 6,
+    "max_evidence": 6,
+    "limits": {
+      "batch_size": 4,
+      "windows": 3,
+      "pairs": 96
+    },
+    "cpu_threads": 2
+  }
+}

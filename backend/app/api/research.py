@@ -14,11 +14,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.responses import StreamingResponse
 
 from app.api.auth import CurrentUser
+from app.core.exceptions import ApplicationError
 from app.core.permissions import Permission
 from app.db.session import DatabaseSession
 from app.embedding.profile import BGE
 from app.models.documents import Document, StorageStatus
-from app.models.research import Conversation, RetrievalRun
+from app.models.research import Conversation, RetrievalRun, VerificationRun
 from app.services.research import execution, history
 from app.services.research.citations import ResolvedCitation, resolve
 from app.services.research.retrieval import QuestionRequest, SearchRequest, configure, eligible_sets
@@ -211,6 +212,77 @@ def trace(
     return traced(db, workspace_id, user, run_id)
 
 
+def verification_record(db, workspace, user, run_id):
+    require_access(db, workspace, user, Permission.CONVERSATIONS_MANAGE, write=True)
+    row = history.run_for(db, workspace, user, run_id, lock=True)
+    trace = db.get(VerificationRun, run_id)
+    if not trace or row.status != "completed":
+        raise ApplicationError(404, "verification_not_found", "Verification trace not found.")
+    identities = {
+        identity
+        for claim in trace.record["claims"]
+        for assessment in claim["assessments"]
+        for identity in assessment["evidence_ids"]
+    }
+    evidence = {
+        item["evidence_id"]: item
+        for item in history.sources(db, row)
+        if item["evidence_id"] in identities
+    }
+    if identities != evidence.keys():
+        raise ApplicationError(404, "verification_not_found", "Verification trace is unavailable.")
+    return row, trace, evidence
+
+
+@router.get("/retrieval-runs/{run_id}/verification")
+def verification(
+    workspace_id: UUID, run_id: UUID, db: DatabaseSession, user: CurrentUser, response: Response
+):
+    response.headers.update(PRIVATE)
+    with db.begin():
+        _, trace, evidence = verification_record(db, workspace_id, user, run_id)
+        return trace.record | {
+            "message_id": trace.message_id,
+            "evidence": {
+                identity: {
+                    key: item[key]
+                    for key in (
+                        "document_id",
+                        "document_name",
+                        "page_start",
+                        "page_end",
+                        "cited",
+                    )
+                }
+                for identity, item in evidence.items()
+            },
+        }
+
+
+@router.get("/retrieval-runs/{run_id}/verification/evidence/{evidence_id}")
+def verification_evidence(
+    workspace_id: UUID,
+    run_id: UUID,
+    evidence_id: Annotated[str, Path(pattern=r"^E[1-9][0-9]{0,6}$")],
+    db: DatabaseSession,
+    user: CurrentUser,
+    response: Response,
+) -> ResolvedCitation:
+    response.headers.update(PRIVATE)
+    with db.begin():
+        row, trace, evidence = verification_record(db, workspace_id, user, run_id)
+        if evidence_id not in evidence:
+            raise ApplicationError(404, "citation_not_found", "The assessed source is unavailable.")
+        return resolve(
+            db,
+            workspace_id,
+            row.conversation_id,
+            trace.message_id,
+            evidence_id,
+            assessed_run=run_id,
+        )
+
+
 @router.get("/research/documents")
 def document_choices(
     workspace_id: UUID,
@@ -245,6 +317,8 @@ def document_choices(
             ],
             "page": page,
             "has_next": len(items) > 25,
+            "default_verification_mode": settings.grounding_verification_mode,
+            "strict_verification_enabled": settings.grounding_allow_strict,
             "generation_enabled": settings.gemini_api_key is not None,
             "max_question_length": settings.retrieval_max_question_length,
             "max_top_k": settings.retrieval_max_top_k,
@@ -295,7 +369,7 @@ def replay(db, workspace, user, identity):
         return history.turn(db, history.run_for(db, workspace, user, identity, lock=True))
 
 
-async def events(app, workspace, user, conversation, identity, body, config):
+async def events(app, workspace, user, conversation, identity, body, config, strict=False):
     queue = asyncio.Queue(maxsize=16)
 
     async def emit(name, data):
@@ -311,6 +385,7 @@ async def events(app, workspace, user, conversation, identity, body, config):
             body,
             config,
             emit,
+            strict,
         )
     )
     try:
@@ -354,6 +429,7 @@ def question(
     body: QuestionRequest,
 ):
     settings = request.app.state.settings
+    strict = (body.verification_mode or settings.grounding_verification_mode) == "strict"
     config = configure(settings, body)
     identity, fresh = history.start(
         db,
@@ -369,10 +445,15 @@ def question(
             if config.retrieval_strategy == "hybrid_reranked"
             else 0
         )
+        + (settings.nli_timeout_seconds if strict else 0)
         + 60,
+        strict,
+        settings.grounding_allow_strict,
     )
     if fresh:
-        stream = events(request.app, workspace_id, user, conversation_id, identity, body, config)
+        stream = events(
+            request.app, workspace_id, user, conversation_id, identity, body, config, strict
+        )
     else:
         record = replay(db, workspace_id, user, identity)
         stream = iter([event("request_replayed", record)])

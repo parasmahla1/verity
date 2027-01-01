@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ResearchAssistant } from "@/components/research/assistant";
+import type { VerificationSummary } from "@/lib/research";
 
 const { workspaceApi, streamQuestion, auth } = vi.hoisted(() => ({
   workspaceApi: vi.fn(),
@@ -47,7 +48,12 @@ const second = "workspace-2";
 const thread = { id: "thread-1", title: "Lab notebook" };
 
 function setup(
-  options: { empty?: boolean; forbidden?: boolean; failure?: string } = {},
+  options: {
+    empty?: boolean;
+    forbidden?: boolean;
+    failure?: string;
+    verification?: VerificationSummary;
+  } = {},
 ) {
   let answered = false;
   const calls: string[] = [];
@@ -71,6 +77,8 @@ function setup(
           max_top_k: 30,
           max_question_length: 500,
           generation_enabled: true,
+          strict_verification_enabled: !!options.verification,
+          default_verification_mode: "disabled",
         };
       if (path.includes("/messages?"))
         return {
@@ -88,6 +96,7 @@ function setup(
                         text: "**Eighteen** [E1]. <img src=x onerror=alert(1)>",
                         status: "answered",
                         limitations: [],
+                        verification: options.verification,
                         citations: [
                           {
                             evidence_id: "E1",
@@ -106,7 +115,34 @@ function setup(
               ]
             : [],
         };
-      if (path.includes("/retrieval-runs/"))
+      if (path.endsWith("/verification")) {
+        return {
+          summary: options.verification,
+          message_id: "answer-1",
+          configuration: {
+            model: "cross-encoder/nli",
+            revision: "1234567890123456",
+          },
+          claims: [
+            {
+              id: "C1",
+              text: "The actuator overheated.",
+              status: "contradicted",
+              reasons: ["contradiction_signal"],
+              supporting_evidence_ids: [],
+              contradicting_evidence_ids: ["E2"],
+            },
+          ],
+          evidence: {
+            E2: {
+              document_id: "indexed-doc",
+              document_name: "Research.pdf",
+              page_start: 2,
+            },
+          },
+        };
+      }
+      if (path.includes("/retrieval-runs/") && !path.includes("/verification/"))
         return {
           configuration: { mode: "approximate", strategy: "fixed", top_k: 8 },
           scope: { type: "selected_documents", document_ids: ["indexed-doc"] },
@@ -132,7 +168,10 @@ function setup(
             },
           ],
         };
-      if (path.endsWith("/messages/answer-1/citations/E1")) {
+      if (
+        path.endsWith("/messages/answer-1/citations/E1") ||
+        path.endsWith("/verification/evidence/E2")
+      ) {
         return {
           document_id: "indexed-doc",
           document_name: "Research.pdf",
@@ -150,6 +189,7 @@ function setup(
   streamQuestion.mockImplementation(async (_path, _body, _signal, receive) => {
     receive("request_started", {});
     receive("retrieval_started", {});
+    if (options.verification) receive("evidence_assessment_started", {});
     await new Promise<void>((done) => {
       resolve = done;
     });
@@ -244,6 +284,7 @@ it("streams a scoped question once, then shows safe cited passages and retrieval
   });
   await act(async () => app.finish());
   expect(await screen.findByText("Eighteen")).toBeTruthy();
+  expect(screen.getByText("Not independently verified")).toBeTruthy();
   expect(document.querySelector("img")).toBeNull();
   fireEvent.click(
     screen.getByRole("button", { name: "Citation 1, Research.pdf" }),
@@ -344,4 +385,75 @@ it("reports provider failures and submits workspace scope by default", async () 
     scope: "workspace",
     document_ids: [],
   });
+});
+
+it.each([
+  ["supported", "Supported by retrieved evidence"],
+  ["partially_supported", "Partially supported"],
+  ["conflicting_evidence", "Conflicting evidence"],
+  ["insufficient_evidence", "Insufficient evidence"],
+  ["verification_unavailable", "Verification unavailable"],
+] as const)(
+  "shows the %s outcome from persisted history",
+  async (status, label) => {
+    const app = setup({
+      verification: { mode: "strict", status, claim_count: 1 },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: thread.title }));
+    fireEvent.click(screen.getByText("Search options"));
+    fireEvent.change(await screen.findByLabelText("Grounding"), {
+      target: { value: "strict" },
+    });
+    fireEvent.change(screen.getByLabelText("Question"), {
+      target: { value: "How much?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask question" }));
+    expect(streamQuestion.mock.calls[0][1]).toMatchObject({
+      verification_mode: "strict",
+    });
+    expect(
+      screen.getByText("Assessing claims against retrieved evidence…"),
+    ).toBeTruthy();
+    expect(screen.queryByText("The actuator overheated.")).toBeNull();
+    await act(async () => app.finish());
+    expect(
+      await screen.findByText(`${label} · Claim assessments`),
+    ).toBeTruthy();
+    expect(app.calls.some((path) => path.endsWith("/verification"))).toBe(
+      false,
+    );
+  },
+);
+
+it("opens assessed PDF evidence only after expanding the technical claim panel", async () => {
+  const app = setup({
+    verification: {
+      mode: "strict",
+      status: "partially_supported",
+      claim_count: 1,
+      unsupported_count: 1,
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: thread.title }));
+  fireEvent.change(await screen.findByLabelText("Question"), {
+    target: { value: "How much?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Ask question" }));
+  await act(async () => app.finish());
+  const summary = await screen.findByText(
+    "Partially supported · Claim assessments",
+  );
+  const details = summary.closest("details");
+  expect(details).not.toBeNull();
+  fireEvent(details!, new Event("toggle", { bubbles: true }));
+  if (details) details.open = true;
+  fireEvent(details!, new Event("toggle", { bubbles: true }));
+  expect(await screen.findByText("The actuator overheated.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Contradiction \[E2\]/ }));
+  expect(await screen.findByText("Page only · Pages 2")).toBeTruthy();
+  expect(
+    app.calls.some((path) => path.endsWith("/verification/evidence/E2")),
+  ).toBe(true);
+  app.switchWorkspace();
+  expect(screen.queryByText("The actuator overheated.")).toBeNull();
 });

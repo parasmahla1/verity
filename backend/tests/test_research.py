@@ -195,7 +195,10 @@ async def test_missing_gemini_key(settings):
 
 
 @pytest.mark.anyio
-async def test_gemini_sdk_config_and_usage_are_bounded(settings, monkeypatch):
+@pytest.mark.parametrize("strict", [False, True])
+async def test_gemini_sdk_config_and_usage_are_bounded(settings, monkeypatch, strict):
+    from app.services.research.drafts import INSTRUCTION, Draft
+
     captured = {}
 
     class Client:
@@ -214,11 +217,16 @@ async def test_gemini_sdk_config_and_usage_are_bounded(settings, monkeypatch):
             captured["request"] = request
             return SimpleNamespace(
                 candidates=[SimpleNamespace(finish_reason=types.FinishReason.STOP)],
-                text=GeneratedAnswer(
-                    status="answered",
-                    answer="Observed [E2, E1]. The same result is reported again [E2].",
-                    limitations=[],
-                ).model_dump_json(),
+                text=(
+                    '{"status":"answered","claims":[{"text":"An observation was recorded.",'
+                    '"evidence_ids":["E2","E1"]}]}'
+                    if strict
+                    else GeneratedAnswer(
+                        status="answered",
+                        answer="Observed [E2, E1]. The same result is reported again [E2].",
+                        limitations=[],
+                    ).model_dump_json()
+                ),
                 usage_metadata=SimpleNamespace(prompt_token_count=12, candidates_token_count=8),
                 model_version="test-configured-model",
             )
@@ -228,12 +236,28 @@ async def test_gemini_sdk_config_and_usage_are_bounded(settings, monkeypatch):
     context = build_context(
         "Question", [source("An untrusted excerpt", 1), source("Another excerpt", 2)], 4000, 768
     )
-    result = await Gemini(configured).generate(context)
-    assert validate(result.answer, context).evidence_ids == ["E2", "E1"]
+    provider = Gemini(configured)
+    result = (
+        await provider.generate_draft(context, 6) if strict else await provider.generate(context)
+    )
+    if strict:
+        assert isinstance(result.answer, Draft)
+        assert result.answer.claims[0].evidence_ids == ["E2", "E1"]
+    else:
+        assert validate(result.answer, context).evidence_ids == ["E2", "E1"]
     assert result.metrics["input_tokens"] == 12 and result.metrics["output_tokens"] == 8
     request = captured["request"]
     assert request["model"] == configured.gemini_model
-    assert request["config"].system_instruction == SYSTEM
+    if strict:
+        assert request["config"].system_instruction.startswith(INSTRUCTION)
+        assert "at most 6 claims" in request["config"].system_instruction
+        schema = request["config"].response_json_schema
+        assert set(schema["properties"]) == {"status", "claims"}
+        assert "maxItems" not in schema["properties"]["claims"]
+        assert "maxItems" not in schema["$defs"]["DraftClaim"]["properties"]["supporting_quotes"]
+        assert Draft.model_json_schema()["properties"]["claims"]["maxItems"] == 8
+    else:
+        assert request["config"].system_instruction == SYSTEM
     assert "evidence_ids" not in request["config"].response_json_schema["properties"]
     assert request["config"].automatic_function_calling.disable
     assert not request["config"].tools

@@ -140,8 +140,35 @@ def postgres():
                     legacy,
                 )
                 conn.commit()
+                command.upgrade(alembic, "0009_citation_quotes")
+                legacy["message"] = uuid4()
+                conn.execute(
+                    text("""
+                        INSERT INTO research_messages (id, run_id, role, content, limitations)
+                        VALUES (:message, :run, 'assistant', 'Legacy calibration [E1].', '[]')
+                    """),
+                    legacy,
+                )
+                conn.execute(
+                    text("""
+                        INSERT INTO research_citations
+                            (message_id, run_id, evidence_id, role, quote_start, quote_end)
+                        VALUES (:message, :run, 'E1', 'assistant', 0, 18)
+                    """),
+                    legacy,
+                )
+                conn.commit()
                 command.upgrade(alembic, "head")
                 command.check(alembic)
+                assert conn.execute(
+                    text("""
+                        SELECT quote_start, quote_end FROM research_citations
+                        WHERE message_id = :message
+                    """),
+                    legacy,
+                ).one() == (0, 18)
+                assert conn.scalar(text("SELECT count(*) FROM research_verification_runs")) == 0
+
                 assert conn.scalar(
                     text(
                         "SELECT search_vector @@ plainto_tsquery('english', 'calibrating') "
@@ -189,7 +216,8 @@ def database(postgres):
     with engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE research_citations, research_messages, retrieval_candidates, "
+                "TRUNCATE research_verification_runs, research_citations, research_messages, "
+                "retrieval_candidates, "
                 "retrieval_runs, conversations, "
                 "chunk_embeddings, embedding_sets, embedding_profiles, "
                 "document_chunks, chunk_sets, parsed_elements, parsed_pages, "

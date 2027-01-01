@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { EvidencePanel } from "@/components/research/evidence";
+import { AnswerVerification } from "@/components/research/verification";
 import { RetrievalTrace } from "@/components/research/trace";
 import { Button, Feedback, primary } from "@/components/workspaces/forms";
 import { ApiHttpError } from "@/lib/api-client";
@@ -13,6 +14,8 @@ import {
   retrievalProfiles,
   streamQuestion,
   type Citation,
+  type EvidenceTarget,
+  type VerificationMode,
   type RetrievalProfile,
   type Turn,
 } from "@/lib/research";
@@ -28,6 +31,8 @@ type Choices = Page<ScopeDocument> & {
   max_hybrid_top_k?: number;
   default_retrieval_profile?: RetrievalProfile;
   generation_enabled: boolean;
+  default_verification_mode?: VerificationMode;
+  strict_verification_enabled?: boolean;
 };
 const field = "rounded-md border bg-background px-2 py-1";
 const stages: Record<string, string> = {
@@ -41,6 +46,11 @@ const stages: Record<string, string> = {
   reranking_completed: "Passages reranked",
   context_prepared: "Evidence prepared",
   generation_started: "Generating an answer…",
+  verification_started: "Preparing claim verification…",
+  claims_prepared: "Claims prepared",
+  evidence_assessment_started: "Assessing claims against retrieved evidence…",
+  verification_completed: "Evidence assessment complete",
+  final_answer_prepared: "Saving the answer…",
 };
 
 export function ResearchAssistant({ workspaceId }: { workspaceId: string }) {
@@ -169,7 +179,7 @@ function ConversationView({
   const [page, setPage] = useState(1);
   const [docPage, setDocPage] = useState(1);
   const [question, setQuestion] = useState("");
-  const [evidence, setEvidence] = useState<Citation | null>(null);
+  const [evidence, setEvidence] = useState<EvidenceTarget | null>(null);
   const evidencePanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (evidence && window.matchMedia?.("(max-width: 1279px)").matches) {
@@ -180,6 +190,9 @@ function ConversationView({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [strategy, setStrategy] = useState<"fixed" | "structure">("fixed");
   const [profileChoice, setProfile] = useState<RetrievalProfile | null>(null);
+  const [verification, setVerification] = useState<VerificationMode | null>(
+    null,
+  );
   const [mode, setMode] = useState("exact");
   const [scope, setScope] = useState("workspace");
   const [selected, setSelected] = useState<string[]>([]);
@@ -278,6 +291,7 @@ function ConversationView({
           question: text,
           ...(profile === "lexical" ? {} : { mode }),
           ...(profileChoice ? { retrieval_strategy: profileChoice } : {}),
+          ...(verification ? { verification_mode: verification } : {}),
           strategy,
           scope,
           document_ids: scope === "workspace" ? [] : selected,
@@ -415,6 +429,14 @@ function ConversationView({
                   selected={evidence}
                   open={setEvidence}
                 />
+                <AnswerVerification
+                  root={root}
+                  path={path}
+                  conversation={id}
+                  run={turn.run_id}
+                  summary={turn.answer.verification}
+                  openEvidence={setEvidence}
+                />
                 {turn.answer.limitations.map((message, index) => (
                   <p key={index} className="text-sm text-muted-foreground">
                     {message}
@@ -492,6 +514,34 @@ function ConversationView({
         </div>
         <details className="space-y-3 text-sm">
           <summary className="cursor-pointer">Search options</summary>
+          {documents.data?.strict_verification_enabled && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <label htmlFor="research-grounding">Grounding</label>
+              <select
+                id="research-grounding"
+                className={field}
+                value={
+                  verification ??
+                  documents.data.default_verification_mode ??
+                  "disabled"
+                }
+                onChange={(event) =>
+                  setVerification(event.target.value as VerificationMode)
+                }
+                aria-describedby="verification-mode-help"
+              >
+                <option value="disabled">Standard</option>
+                <option value="strict">Evidence verification</option>
+              </select>
+              <span
+                id="verification-mode-help"
+                className="text-muted-foreground"
+              >
+                Evidence verification assesses claims locally and may take
+                longer.
+              </span>
+            </div>
+          )}
           <div className="flex flex-wrap gap-3">
             <label className="space-y-1">
               Retrieval profile
@@ -669,7 +719,7 @@ function AnswerText({
 }: {
   text: string;
   citations: Citation[];
-  selected: Citation | null;
+  selected: EvidenceTarget | null;
   open: (source: Citation) => void;
 }) {
   const sources = new Map(

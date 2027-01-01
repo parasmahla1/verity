@@ -4,7 +4,7 @@ PNPM ?= pnpm
 WEB = $(PNPM) --filter @verity/web
 BACKEND = $(UV) run --project backend --locked
 
-.PHONY: setup install dev down logs migrate worker-check setup-embedding-model setup-reranker-model smoke test lint format
+.PHONY: setup install dev down logs migrate worker-check setup-embedding-model setup-reranker-model setup-verifier-model verify-nli smoke test lint format
 
 setup:
 	@test -f .env || cp .env.example .env
@@ -32,6 +32,12 @@ setup-embedding-model: setup
 
 setup-reranker-model: setup
 	$(COMPOSE) run --build --rm --no-deps reranker-model
+
+setup-verifier-model: setup
+	$(COMPOSE) run --build --rm --no-deps verifier-model
+
+verify-nli:
+	cd backend && $(UV) run --locked --extra embedding pytest -m real_nli
 
 worker-check:
 	$(COMPOSE) exec -T backend python -m app.workers.diagnostic

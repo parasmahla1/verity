@@ -189,16 +189,19 @@ def resolve(
     conversation_id: UUID,
     message_id: UUID,
     evidence_id: str,
+    *,
+    assessed_run: UUID | None = None,
 ) -> ResolvedCitation:
-    row = db.execute(
+    statement = (
         select(Citation, DocumentChunk, Document, ParsedDocument)
-        .join(RetrievalRun, RetrievalRun.id == Citation.run_id)
-        .join(
-            Candidate,
+        .select_from(Candidate)
+        .join(RetrievalRun, RetrievalRun.id == Candidate.run_id)
+        .outerjoin(
+            Citation,
             and_(
-                Candidate.run_id == Citation.run_id,
-                Candidate.evidence_id == Citation.evidence_id,
-                Candidate.workspace_id == workspace_id,
+                Citation.run_id == Candidate.run_id,
+                Citation.evidence_id == Candidate.evidence_id,
+                Citation.message_id == message_id,
             ),
         )
         .join(
@@ -224,17 +227,26 @@ def resolve(
             RetrievalRun.workspace_id == workspace_id,
             RetrievalRun.conversation_id == conversation_id,
             RetrievalRun.status == "completed",
-            Citation.message_id == message_id,
-            Citation.evidence_id == evidence_id,
+            Candidate.workspace_id == workspace_id,
+            Candidate.evidence_id == evidence_id,
             Document.storage_status == StorageStatus.UPLOADED,
         )
-    ).one_or_none()
+    )
+    if assessed_run is None:
+        statement = statement.where(Citation.message_id == message_id)
+    else:
+        statement = statement.where(Candidate.run_id == assessed_run)
+    row = db.execute(statement).one_or_none()
     if not row:
         raise ApplicationError(404, "citation_not_found", "The cited source is unavailable.")
     citation, chunk, document, parsed = row
     current = parsed.source_content_hash == document.content_hash
     quote = None
-    if current and valid_span(citation.quote_start, citation.quote_end, len(chunk.text)):
+    if (
+        current
+        and citation is not None
+        and valid_span(citation.quote_start, citation.quote_end, len(chunk.text))
+    ):
         quote = (citation.quote_start, citation.quote_end)
     precision, locations = "unavailable", []
     if current:

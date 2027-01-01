@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PdfViewer } from "@/components/pdf/viewer";
 import { Button } from "@/components/workspaces/forms";
 import { precisionLabels, type ResolvedCitation } from "@/lib/pdf-geometry";
-import type { Citation } from "@/lib/research";
+import type { EvidenceTarget } from "@/lib/research";
 import { workspaceApi } from "@/lib/workspaces";
 
 export function EvidencePanel({
@@ -18,7 +18,7 @@ export function EvidencePanel({
   root: readonly unknown[];
   path: `/workspaces/${string}`;
   conversation: string;
-  source: Citation;
+  source: EvidenceTarget;
   close: () => void;
 }) {
   const query = useQuery<ResolvedCitation>({
@@ -28,10 +28,13 @@ export function EvidencePanel({
       "citation",
       source.message_id,
       source.evidence_id,
+      source.verificationRun,
     ],
     queryFn: ({ signal }) =>
       workspaceApi(
-        `${path}/conversations/${conversation}/messages/${source.message_id}/citations/${source.evidence_id}`,
+        source.verificationRun
+          ? `${path}/retrieval-runs/${source.verificationRun}/verification/evidence/${source.evidence_id}`
+          : `${path}/conversations/${conversation}/messages/${source.message_id}/citations/${source.evidence_id}`,
         { signal },
       ),
     gcTime: 0,

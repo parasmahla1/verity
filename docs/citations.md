@@ -24,3 +24,11 @@ Separators contribute no geometry. Repeated heading context cannot establish exa
 `GET /api/v1/workspaces/{workspace_id}/conversations/{conversation_id}/messages/{message_id}/citations/{evidence_id}` checks current membership and conversation ownership, then resolves the immutable candidate and source version referenced by the citation. The original PDF hash must agree with the parsed representation. When reprocessing replaces the previous representation, the existing retention policy invalidates its dependent runs. Document deletion removes access to original bytes and invalidates dependent answers and traces.
 
 Citation reference validation checks which excerpts were supplied. Localisation checks where those excerpts appear. Independent verification of claims and supporting evidence is a separate concern. [PDF viewer](pdf-viewer.md) · [Generation](generation.md)
+
+## Citations from strict verification
+
+For a supporting quotation to retain exact localisation, the verifier must also establish
+support from that quotation. If the broader chunk supplies support and the submitted quotation
+does not, the citation uses the broader mapping. Technical contradiction links open assessed
+sources through the authorised verification route. These use the same geometry resolution
+and document access checks as published citations. [Verification traces and evidence links](grounding-verification.md)

@@ -38,6 +38,7 @@ from app.services.readiness import Readiness
 from app.services.research.generation import Gemini
 from app.services.research.inference import QueryEncoder
 from app.services.research.reranking import RerankExecutor
+from app.services.research.verifying import VerificationExecutor
 from app.services.storage import S3Storage
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.query_encoder = query_encoder
         reranker = RerankExecutor(settings)
         app.state.reranker = reranker
+        verifier = VerificationExecutor(settings)
+        app.state.verifier = verifier
         app.state.llm = Gemini(settings)
         app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
         app.state.readiness = Readiness(
@@ -80,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            verifier.close()
             reranker.close()
             query_encoder.close()
             client.close()

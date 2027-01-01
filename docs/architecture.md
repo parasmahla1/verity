@@ -54,11 +54,14 @@ The API defaults to local BGE and exact cosine search. PostgreSQL also ranks chu
 
 Research links citations to the original PDF through stored quote offsets and parsed spans. The same authenticated range-streaming viewer serves the document library. [Citation flow](citations.md) · [PDF viewer](pdf-viewer.md)
 
-## Planned grounding and comparison
+## Claim verification and publication
 
-1. Preserve competing evidence across source versions during comparison.
-2. Verify each generated claim against the cited evidence and calibrate abstention when evidence is insufficient.
-3. Use existing source geometry to highlight evidence in the PDF viewer.
+The strict path validates Gemini's structured claims against the same scoped evidence that was
+used for generation. A bounded local CPU executor evaluates entailment and contradiction, while
+domain rules check exact quotations and comparable quantities. The API formats the final
+assertions, preserves attributed discrepancies, and saves the answer, citations, and
+verification trace in one publication transaction. Retrieval configurations and the standard
+generation path remain independently selectable. [Grounding architecture](grounding-verification.md)
 
 ## Decisions and trade-offs
 

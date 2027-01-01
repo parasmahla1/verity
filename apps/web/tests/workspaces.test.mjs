@@ -71,6 +71,17 @@ test("the authenticated proxy permits workspace operations and blocks arbitrary 
     isWorkspaceRoute("POST", ["workspaces", id, "retrieval-runs", id]),
     false,
   );
+  const assessment = ["workspaces", id, "retrieval-runs", id, "verification"];
+  assert.equal(isWorkspaceRoute("GET", assessment), true);
+  assert.equal(
+    isWorkspaceRoute("GET", [...assessment, "evidence", "E2"]),
+    true,
+  );
+  assert.equal(
+    isWorkspaceRoute("GET", [...assessment, "evidence", "E0"]),
+    false,
+  );
+  assert.equal(isWorkspaceRoute("POST", assessment), false);
   assert.equal(isWorkspaceRoute("GET", [...document, "embedding-sets"]), true);
   assert.equal(
     isWorkspaceRoute("POST", [...document, "indexing", "reprocess"]),

@@ -12,6 +12,55 @@ export type Citation = {
   text: string;
 };
 
+export type VerificationMode = "disabled" | "strict";
+
+export const verificationLabels = {
+  supported: "Supported by retrieved evidence",
+  partially_supported: "Partially supported",
+  conflicting_evidence: "Conflicting evidence",
+  insufficient_evidence: "Insufficient evidence",
+  not_verified: "Not independently verified",
+  verification_unavailable: "Verification unavailable",
+} as const;
+
+export type VerificationSummary = {
+  mode: VerificationMode;
+  status: keyof typeof verificationLabels;
+  claim_count?: number;
+  supported_count?: number;
+  unsupported_count?: number;
+  conflicting_count?: number;
+  duration_ms?: number;
+};
+
+export type EvidenceTarget = Pick<
+  Citation,
+  "message_id" | "evidence_id" | "document_id"
+> & { verificationRun?: string };
+
+export type VerificationTrace = {
+  summary: VerificationSummary;
+  message_id: string;
+  configuration: { model: string; revision: string };
+  claims: {
+    id: string;
+    text: string;
+    status:
+      | "supported"
+      | "contradicted"
+      | "insufficient"
+      | "conflicting"
+      | "verification_error";
+    reasons: string[];
+    supporting_evidence_ids: string[];
+    contradicting_evidence_ids: string[];
+  }[];
+  evidence: Record<
+    string,
+    Pick<Citation, "document_id" | "document_name" | "page_start" | "page_end">
+  >;
+};
+
 export type Turn = {
   run_id: string;
   request_id: string;
@@ -23,6 +72,7 @@ export type Turn = {
     status: string;
     limitations: string[];
     citations: Citation[];
+    verification?: VerificationSummary;
   } | null;
 };
 

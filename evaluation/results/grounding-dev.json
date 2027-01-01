@@ -1,0 +1,2273 @@
+{
+  "split": "dev",
+  "dataset_sha256": "c65c9b9612f55a0c39db80b2eae8a4eb31fc474b39badda6eb7bad645cb49351",
+  "configuration": {
+    "model": "cross-encoder/nli-MiniLM2-L6-H768",
+    "revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+    "labels": [
+      "contradiction",
+      "entailment",
+      "neutral"
+    ],
+    "sequence_limit": 512,
+    "window_overlap_tokens": 48,
+    "input_policy": "roberta-premise-hypothesis-v1",
+    "draft_schema": "verity-atomic-claims-v1",
+    "association_policy": "cited-then-context-one-bounded-comparison-v1",
+    "decision_policy": "complete-window-margin-and-quantity-v1",
+    "consistency_policy": "same-template-decimal-units-comparison-v1",
+    "publication_policy": "approved-claims-and-attributed-excerpts-v1",
+    "entailment": 0.95,
+    "contradiction": 0.9,
+    "entailment_margin": 0.5,
+    "contradiction_margin": 0.5,
+    "max_claims": 6,
+    "max_evidence": 6,
+    "limits": {
+      "batch_size": 4,
+      "windows": 3,
+      "pairs": 96
+    },
+    "cpu_threads": 2
+  },
+  "development_candidates": [
+    {
+      "configuration": {
+        "model": "cross-encoder/nli-MiniLM2-L6-H768",
+        "revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+        "labels": [
+          "contradiction",
+          "entailment",
+          "neutral"
+        ],
+        "sequence_limit": 512,
+        "window_overlap_tokens": 48,
+        "input_policy": "roberta-premise-hypothesis-v1",
+        "draft_schema": "verity-atomic-claims-v1",
+        "association_policy": "cited-then-context-one-bounded-comparison-v1",
+        "decision_policy": "complete-window-margin-and-quantity-v1",
+        "consistency_policy": "same-template-decimal-units-comparison-v1",
+        "publication_policy": "approved-claims-and-attributed-excerpts-v1",
+        "entailment": 0.75,
+        "contradiction": 0.75,
+        "entailment_margin": 0.2,
+        "contradiction_margin": 0.2,
+        "max_claims": 6,
+        "max_evidence": 6,
+        "limits": {
+          "batch_size": 4,
+          "windows": 3,
+          "pairs": 96
+        },
+        "cpu_threads": 2
+      },
+      "metrics": {
+        "count": 24,
+        "accuracy": 0.875,
+        "macro_f1": 0.90558,
+        "per_class": {
+          "supported": {
+            "tp": 6,
+            "predicted": 6,
+            "gold": 8,
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1": 0.85714
+          },
+          "contradicted": {
+            "tp": 6,
+            "predicted": 7,
+            "gold": 6,
+            "precision": 0.85714,
+            "recall": 1.0,
+            "f1": 0.92308
+          },
+          "insufficient": {
+            "tp": 8,
+            "predicted": 10,
+            "gold": 9,
+            "precision": 0.8,
+            "recall": 0.88889,
+            "f1": 0.84211
+          },
+          "conflicting": {
+            "tp": 1,
+            "predicted": 1,
+            "gold": 1,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "confusion": {
+          "supported": {
+            "supported": 6,
+            "contradicted": 0,
+            "insufficient": 2,
+            "conflicting": 0
+          },
+          "contradicted": {
+            "supported": 0,
+            "contradicted": 6,
+            "insufficient": 0,
+            "conflicting": 0
+          },
+          "insufficient": {
+            "supported": 0,
+            "contradicted": 1,
+            "insufficient": 8,
+            "conflicting": 0
+          },
+          "conflicting": {
+            "supported": 0,
+            "contradicted": 0,
+            "insufficient": 0,
+            "conflicting": 1
+          }
+        },
+        "accepted_count": 6,
+        "accepted_fraction": 0.25,
+        "supported_retained": 6,
+        "supported_retention": 0.75,
+        "unsupported_accepted": 0,
+        "unsupported_rejected": 16,
+        "unsupported_rejection": 1.0
+      }
+    },
+    {
+      "configuration": {
+        "model": "cross-encoder/nli-MiniLM2-L6-H768",
+        "revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+        "labels": [
+          "contradiction",
+          "entailment",
+          "neutral"
+        ],
+        "sequence_limit": 512,
+        "window_overlap_tokens": 48,
+        "input_policy": "roberta-premise-hypothesis-v1",
+        "draft_schema": "verity-atomic-claims-v1",
+        "association_policy": "cited-then-context-one-bounded-comparison-v1",
+        "decision_policy": "complete-window-margin-and-quantity-v1",
+        "consistency_policy": "same-template-decimal-units-comparison-v1",
+        "publication_policy": "approved-claims-and-attributed-excerpts-v1",
+        "entailment": 0.85,
+        "contradiction": 0.85,
+        "entailment_margin": 0.3,
+        "contradiction_margin": 0.3,
+        "max_claims": 6,
+        "max_evidence": 6,
+        "limits": {
+          "batch_size": 4,
+          "windows": 3,
+          "pairs": 96
+        },
+        "cpu_threads": 2
+      },
+      "metrics": {
+        "count": 24,
+        "accuracy": 0.875,
+        "macro_f1": 0.90558,
+        "per_class": {
+          "supported": {
+            "tp": 6,
+            "predicted": 6,
+            "gold": 8,
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1": 0.85714
+          },
+          "contradicted": {
+            "tp": 6,
+            "predicted": 7,
+            "gold": 6,
+            "precision": 0.85714,
+            "recall": 1.0,
+            "f1": 0.92308
+          },
+          "insufficient": {
+            "tp": 8,
+            "predicted": 10,
+            "gold": 9,
+            "precision": 0.8,
+            "recall": 0.88889,
+            "f1": 0.84211
+          },
+          "conflicting": {
+            "tp": 1,
+            "predicted": 1,
+            "gold": 1,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "confusion": {
+          "supported": {
+            "supported": 6,
+            "contradicted": 0,
+            "insufficient": 2,
+            "conflicting": 0
+          },
+          "contradicted": {
+            "supported": 0,
+            "contradicted": 6,
+            "insufficient": 0,
+            "conflicting": 0
+          },
+          "insufficient": {
+            "supported": 0,
+            "contradicted": 1,
+            "insufficient": 8,
+            "conflicting": 0
+          },
+          "conflicting": {
+            "supported": 0,
+            "contradicted": 0,
+            "insufficient": 0,
+            "conflicting": 1
+          }
+        },
+        "accepted_count": 6,
+        "accepted_fraction": 0.25,
+        "supported_retained": 6,
+        "supported_retention": 0.75,
+        "unsupported_accepted": 0,
+        "unsupported_rejected": 16,
+        "unsupported_rejection": 1.0
+      }
+    },
+    {
+      "configuration": {
+        "model": "cross-encoder/nli-MiniLM2-L6-H768",
+        "revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+        "labels": [
+          "contradiction",
+          "entailment",
+          "neutral"
+        ],
+        "sequence_limit": 512,
+        "window_overlap_tokens": 48,
+        "input_policy": "roberta-premise-hypothesis-v1",
+        "draft_schema": "verity-atomic-claims-v1",
+        "association_policy": "cited-then-context-one-bounded-comparison-v1",
+        "decision_policy": "complete-window-margin-and-quantity-v1",
+        "consistency_policy": "same-template-decimal-units-comparison-v1",
+        "publication_policy": "approved-claims-and-attributed-excerpts-v1",
+        "entailment": 0.9,
+        "contradiction": 0.9,
+        "entailment_margin": 0.4,
+        "contradiction_margin": 0.4,
+        "max_claims": 6,
+        "max_evidence": 6,
+        "limits": {
+          "batch_size": 4,
+          "windows": 3,
+          "pairs": 96
+        },
+        "cpu_threads": 2
+      },
+      "metrics": {
+        "count": 24,
+        "accuracy": 0.875,
+        "macro_f1": 0.90558,
+        "per_class": {
+          "supported": {
+            "tp": 6,
+            "predicted": 6,
+            "gold": 8,
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1": 0.85714
+          },
+          "contradicted": {
+            "tp": 6,
+            "predicted": 7,
+            "gold": 6,
+            "precision": 0.85714,
+            "recall": 1.0,
+            "f1": 0.92308
+          },
+          "insufficient": {
+            "tp": 8,
+            "predicted": 10,
+            "gold": 9,
+            "precision": 0.8,
+            "recall": 0.88889,
+            "f1": 0.84211
+          },
+          "conflicting": {
+            "tp": 1,
+            "predicted": 1,
+            "gold": 1,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "confusion": {
+          "supported": {
+            "supported": 6,
+            "contradicted": 0,
+            "insufficient": 2,
+            "conflicting": 0
+          },
+          "contradicted": {
+            "supported": 0,
+            "contradicted": 6,
+            "insufficient": 0,
+            "conflicting": 0
+          },
+          "insufficient": {
+            "supported": 0,
+            "contradicted": 1,
+            "insufficient": 8,
+            "conflicting": 0
+          },
+          "conflicting": {
+            "supported": 0,
+            "contradicted": 0,
+            "insufficient": 0,
+            "conflicting": 1
+          }
+        },
+        "accepted_count": 6,
+        "accepted_fraction": 0.25,
+        "supported_retained": 6,
+        "supported_retention": 0.75,
+        "unsupported_accepted": 0,
+        "unsupported_rejected": 16,
+        "unsupported_rejection": 1.0
+      }
+    },
+    {
+      "configuration": {
+        "model": "cross-encoder/nli-MiniLM2-L6-H768",
+        "revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+        "labels": [
+          "contradiction",
+          "entailment",
+          "neutral"
+        ],
+        "sequence_limit": 512,
+        "window_overlap_tokens": 48,
+        "input_policy": "roberta-premise-hypothesis-v1",
+        "draft_schema": "verity-atomic-claims-v1",
+        "association_policy": "cited-then-context-one-bounded-comparison-v1",
+        "decision_policy": "complete-window-margin-and-quantity-v1",
+        "consistency_policy": "same-template-decimal-units-comparison-v1",
+        "publication_policy": "approved-claims-and-attributed-excerpts-v1",
+        "entailment": 0.95,
+        "contradiction": 0.9,
+        "entailment_margin": 0.5,
+        "contradiction_margin": 0.5,
+        "max_claims": 6,
+        "max_evidence": 6,
+        "limits": {
+          "batch_size": 4,
+          "windows": 3,
+          "pairs": 96
+        },
+        "cpu_threads": 2
+      },
+      "metrics": {
+        "count": 24,
+        "accuracy": 0.875,
+        "macro_f1": 0.90558,
+        "per_class": {
+          "supported": {
+            "tp": 6,
+            "predicted": 6,
+            "gold": 8,
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1": 0.85714
+          },
+          "contradicted": {
+            "tp": 6,
+            "predicted": 7,
+            "gold": 6,
+            "precision": 0.85714,
+            "recall": 1.0,
+            "f1": 0.92308
+          },
+          "insufficient": {
+            "tp": 8,
+            "predicted": 10,
+            "gold": 9,
+            "precision": 0.8,
+            "recall": 0.88889,
+            "f1": 0.84211
+          },
+          "conflicting": {
+            "tp": 1,
+            "predicted": 1,
+            "gold": 1,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "confusion": {
+          "supported": {
+            "supported": 6,
+            "contradicted": 0,
+            "insufficient": 2,
+            "conflicting": 0
+          },
+          "contradicted": {
+            "supported": 0,
+            "contradicted": 6,
+            "insufficient": 0,
+            "conflicting": 0
+          },
+          "insufficient": {
+            "supported": 0,
+            "contradicted": 1,
+            "insufficient": 8,
+            "conflicting": 0
+          },
+          "conflicting": {
+            "supported": 0,
+            "contradicted": 0,
+            "insufficient": 0,
+            "conflicting": 1
+          }
+        },
+        "accepted_count": 6,
+        "accepted_fraction": 0.25,
+        "supported_retained": 6,
+        "supported_retention": 0.75,
+        "unsupported_accepted": 0,
+        "unsupported_rejected": 16,
+        "unsupported_rejection": 1.0
+      }
+    }
+  ],
+  "cold_model_ms": 19859.53,
+  "peak_rss_mib_linux": 599.48,
+  "latency_ms": {
+    "claim_preparation_ms": {
+      "count": 24,
+      "p50": 0.07,
+      "p95": 0.11
+    },
+    "association_ms": {
+      "count": 24,
+      "p50": 0.02,
+      "p95": 0.09
+    },
+    "inference_ms": {
+      "count": 24,
+      "p50": 52.55,
+      "p95": 68.26
+    },
+    "consistency_ms": {
+      "count": 24,
+      "p50": 0.07,
+      "p95": 0.16
+    },
+    "policy_ms": {
+      "count": 24,
+      "p50": 0.07,
+      "p95": 0.11
+    },
+    "construction_ms": {
+      "count": 24,
+      "p50": 0.1,
+      "p95": 0.17
+    },
+    "total": {
+      "count": 24,
+      "p50": 53.2,
+      "p95": 69.21
+    }
+  },
+  "window_count": 28,
+  "pair_count": 28,
+  "raw_nli": {
+    "count": 24,
+    "accuracy": 0.66667,
+    "macro_f1": 0.74031,
+    "per_class": {
+      "supported": {
+        "tp": 5,
+        "predicted": 6,
+        "gold": 8,
+        "precision": 0.83333,
+        "recall": 0.625,
+        "f1": 0.71429
+      },
+      "contradicted": {
+        "tp": 6,
+        "predicted": 13,
+        "gold": 6,
+        "precision": 0.46154,
+        "recall": 1.0,
+        "f1": 0.63158
+      },
+      "insufficient": {
+        "tp": 4,
+        "predicted": 4,
+        "gold": 9,
+        "precision": 1.0,
+        "recall": 0.44444,
+        "f1": 0.61538
+      },
+      "conflicting": {
+        "tp": 1,
+        "predicted": 1,
+        "gold": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "confusion": {
+      "supported": {
+        "supported": 5,
+        "contradicted": 3,
+        "insufficient": 0,
+        "conflicting": 0
+      },
+      "contradicted": {
+        "supported": 0,
+        "contradicted": 6,
+        "insufficient": 0,
+        "conflicting": 0
+      },
+      "insufficient": {
+        "supported": 1,
+        "contradicted": 4,
+        "insufficient": 4,
+        "conflicting": 0
+      },
+      "conflicting": {
+        "supported": 0,
+        "contradicted": 0,
+        "insufficient": 0,
+        "conflicting": 1
+      }
+    },
+    "accepted_count": 6,
+    "accepted_fraction": 0.25,
+    "supported_retained": 5,
+    "supported_retention": 0.625,
+    "unsupported_accepted": 1,
+    "unsupported_rejected": 15,
+    "unsupported_rejection": 0.9375
+  },
+  "policy": {
+    "count": 24,
+    "accuracy": 0.875,
+    "macro_f1": 0.90558,
+    "per_class": {
+      "supported": {
+        "tp": 6,
+        "predicted": 6,
+        "gold": 8,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.85714
+      },
+      "contradicted": {
+        "tp": 6,
+        "predicted": 7,
+        "gold": 6,
+        "precision": 0.85714,
+        "recall": 1.0,
+        "f1": 0.92308
+      },
+      "insufficient": {
+        "tp": 8,
+        "predicted": 10,
+        "gold": 9,
+        "precision": 0.8,
+        "recall": 0.88889,
+        "f1": 0.84211
+      },
+      "conflicting": {
+        "tp": 1,
+        "predicted": 1,
+        "gold": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "confusion": {
+      "supported": {
+        "supported": 6,
+        "contradicted": 0,
+        "insufficient": 2,
+        "conflicting": 0
+      },
+      "contradicted": {
+        "supported": 0,
+        "contradicted": 6,
+        "insufficient": 0,
+        "conflicting": 0
+      },
+      "insufficient": {
+        "supported": 0,
+        "contradicted": 1,
+        "insufficient": 8,
+        "conflicting": 0
+      },
+      "conflicting": {
+        "supported": 0,
+        "contradicted": 0,
+        "insufficient": 0,
+        "conflicting": 1
+      }
+    },
+    "accepted_count": 6,
+    "accepted_fraction": 0.25,
+    "supported_retained": 6,
+    "supported_retention": 0.75,
+    "unsupported_accepted": 0,
+    "unsupported_rejected": 16,
+    "unsupported_rejection": 1.0
+  },
+  "categories": {
+    "conflict": {
+      "count": 1,
+      "accuracy": 1.0,
+      "macro_f1": 0.25,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "contradicted": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "insufficient": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "conflicting": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 1
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": null,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 1,
+      "unsupported_rejection": 1.0
+    },
+    "date": {
+      "count": 1,
+      "accuracy": 1.0,
+      "macro_f1": 0.25,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "contradicted": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "insufficient": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 1,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": null,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 1,
+      "unsupported_rejection": 1.0
+    },
+    "difficult_negative": {
+      "count": 2,
+      "accuracy": 1.0,
+      "macro_f1": 0.25,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "contradicted": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "insufficient": {
+          "tp": 2,
+          "predicted": 2,
+          "gold": 2,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 2,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": null,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 2,
+      "unsupported_rejection": 1.0
+    },
+    "entity": {
+      "count": 1,
+      "accuracy": 1.0,
+      "macro_f1": 0.25,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "contradicted": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "insufficient": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 1,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": null,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 1,
+      "unsupported_rejection": 1.0
+    },
+    "multi": {
+      "count": 2,
+      "accuracy": 1.0,
+      "macro_f1": 0.5,
+      "per_class": {
+        "supported": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "contradicted": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "insufficient": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 1,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 1,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 1,
+      "accepted_fraction": 0.5,
+      "supported_retained": 1,
+      "supported_retention": 1.0,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 1,
+      "unsupported_rejection": 1.0
+    },
+    "negation": {
+      "count": 3,
+      "accuracy": 1.0,
+      "macro_f1": 0.25,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "contradicted": {
+          "tp": 3,
+          "predicted": 3,
+          "gold": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "insufficient": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 3,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": null,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 3,
+      "unsupported_rejection": 1.0
+    },
+    "negative_number": {
+      "count": 1,
+      "accuracy": 1.0,
+      "macro_f1": 0.25,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "contradicted": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "insufficient": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 1,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": null,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 1,
+      "unsupported_rejection": 1.0
+    },
+    "numeric": {
+      "count": 4,
+      "accuracy": 1.0,
+      "macro_f1": 0.75,
+      "per_class": {
+        "supported": {
+          "tp": 2,
+          "predicted": 2,
+          "gold": 2,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "contradicted": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "insufficient": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 2,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 1,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 1,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 2,
+      "accepted_fraction": 0.5,
+      "supported_retained": 2,
+      "supported_retention": 1.0,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 2,
+      "unsupported_rejection": 1.0
+    },
+    "paraphrase": {
+      "count": 3,
+      "accuracy": 1.0,
+      "macro_f1": 0.25,
+      "per_class": {
+        "supported": {
+          "tp": 3,
+          "predicted": 3,
+          "gold": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "contradicted": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "insufficient": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 3,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 3,
+      "accepted_fraction": 1.0,
+      "supported_retained": 3,
+      "supported_retention": 1.0,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 0,
+      "unsupported_rejection": null
+    },
+    "partial": {
+      "count": 1,
+      "accuracy": 1.0,
+      "macro_f1": 0.25,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "contradicted": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "insufficient": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 1,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": null,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 1,
+      "unsupported_rejection": 1.0
+    },
+    "percent_decimal": {
+      "count": 1,
+      "accuracy": 0.0,
+      "macro_f1": 0.0,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 1,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "contradicted": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "insufficient": {
+          "tp": 0,
+          "predicted": 1,
+          "gold": 0,
+          "precision": 0.0,
+          "recall": null,
+          "f1": 0.0
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 1,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": 0.0,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 0,
+      "unsupported_rejection": null
+    },
+    "scope": {
+      "count": 2,
+      "accuracy": 0.5,
+      "macro_f1": 0.16667,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "contradicted": {
+          "tp": 0,
+          "predicted": 1,
+          "gold": 0,
+          "precision": 0.0,
+          "recall": null,
+          "f1": 0.0
+        },
+        "insufficient": {
+          "tp": 1,
+          "predicted": 1,
+          "gold": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.66667
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 1,
+          "insufficient": 1,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": null,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 2,
+      "unsupported_rejection": 1.0
+    },
+    "units": {
+      "count": 2,
+      "accuracy": 0.5,
+      "macro_f1": 0.16667,
+      "per_class": {
+        "supported": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 1,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "contradicted": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        },
+        "insufficient": {
+          "tp": 1,
+          "predicted": 2,
+          "gold": 1,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.66667
+        },
+        "conflicting": {
+          "tp": 0,
+          "predicted": 0,
+          "gold": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null
+        }
+      },
+      "confusion": {
+        "supported": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 1,
+          "conflicting": 0
+        },
+        "contradicted": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        },
+        "insufficient": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 1,
+          "conflicting": 0
+        },
+        "conflicting": {
+          "supported": 0,
+          "contradicted": 0,
+          "insufficient": 0,
+          "conflicting": 0
+        }
+      },
+      "accepted_count": 0,
+      "accepted_fraction": 0.0,
+      "supported_retained": 0,
+      "supported_retention": 0.0,
+      "unsupported_accepted": 0,
+      "unsupported_rejected": 1,
+      "unsupported_rejection": 1.0
+    }
+  },
+  "rows": [
+    {
+      "id": "D01",
+      "gold": "supported",
+      "raw": "supported",
+      "policy": "supported",
+      "category": "paraphrase",
+      "reasons": [
+        "within_support_policy"
+      ],
+      "gold_support": [
+        1
+      ],
+      "gold_contradiction": [],
+      "support": [
+        "E1"
+      ],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.06,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 61.31,
+        "consistency_ms": 0.06,
+        "policy_ms": 0.17,
+        "construction_ms": 0.2,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 62.12
+      }
+    },
+    {
+      "id": "D02",
+      "gold": "contradicted",
+      "raw": "contradicted",
+      "policy": "contradicted",
+      "category": "negation",
+      "reasons": [
+        "contradiction_signal"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [
+        1
+      ],
+      "support": [],
+      "contradiction": [
+        "E1"
+      ],
+      "timings_ms": {
+        "claim_preparation_ms": 0.08,
+        "association_ms": 0.02,
+        "model_load_ms": 0,
+        "inference_ms": 57.65,
+        "consistency_ms": 0.05,
+        "policy_ms": 0.06,
+        "construction_ms": 0.07,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 58.3
+      }
+    },
+    {
+      "id": "D03",
+      "gold": "insufficient",
+      "raw": "insufficient",
+      "policy": "insufficient",
+      "category": "difficult_negative",
+      "reasons": [
+        "no_complete_support"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.1,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 52.85,
+        "consistency_ms": 0.04,
+        "policy_ms": 0.07,
+        "construction_ms": 0.1,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 53.48
+      }
+    },
+    {
+      "id": "D04",
+      "gold": "supported",
+      "raw": "supported",
+      "policy": "supported",
+      "category": "numeric",
+      "reasons": [
+        "quantities_match",
+        "within_support_policy"
+      ],
+      "gold_support": [
+        1
+      ],
+      "gold_contradiction": [],
+      "support": [
+        "E1"
+      ],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.06,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 51.94,
+        "consistency_ms": 0.15,
+        "policy_ms": 0.07,
+        "construction_ms": 0.15,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 52.66
+      }
+    },
+    {
+      "id": "D05",
+      "gold": "contradicted",
+      "raw": "contradicted",
+      "policy": "contradicted",
+      "category": "numeric",
+      "reasons": [
+        "same_scope_quantity_mismatch",
+        "contradiction_signal"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [
+        1
+      ],
+      "support": [],
+      "contradiction": [
+        "E1"
+      ],
+      "timings_ms": {
+        "claim_preparation_ms": 0.07,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 58.22,
+        "consistency_ms": 0.16,
+        "policy_ms": 0.1,
+        "construction_ms": 0.1,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 58.99
+      }
+    },
+    {
+      "id": "D06",
+      "gold": "insufficient",
+      "raw": "contradicted",
+      "policy": "insufficient",
+      "category": "scope",
+      "reasons": [
+        "quantities_unresolved",
+        "no_complete_support"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.1,
+        "association_ms": 0.02,
+        "model_load_ms": 0,
+        "inference_ms": 64.57,
+        "consistency_ms": 0.17,
+        "policy_ms": 0.09,
+        "construction_ms": 0.14,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 65.48
+      }
+    },
+    {
+      "id": "D07",
+      "gold": "supported",
+      "raw": "contradicted",
+      "policy": "insufficient",
+      "category": "units",
+      "reasons": [
+        "quantities_match",
+        "no_complete_support"
+      ],
+      "gold_support": [
+        1
+      ],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.1,
+        "association_ms": 0.02,
+        "model_load_ms": 0,
+        "inference_ms": 50.36,
+        "consistency_ms": 0.15,
+        "policy_ms": 0.08,
+        "construction_ms": 0.1,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 51.25
+      }
+    },
+    {
+      "id": "D08",
+      "gold": "insufficient",
+      "raw": "contradicted",
+      "policy": "insufficient",
+      "category": "units",
+      "reasons": [
+        "quantities_unresolved",
+        "no_complete_support"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.07,
+        "association_ms": 0.03,
+        "model_load_ms": 0,
+        "inference_ms": 56.77,
+        "consistency_ms": 0.14,
+        "policy_ms": 0.08,
+        "construction_ms": 0.11,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 57.63
+      }
+    },
+    {
+      "id": "D09",
+      "gold": "contradicted",
+      "raw": "contradicted",
+      "policy": "contradicted",
+      "category": "date",
+      "reasons": [
+        "same_scope_quantity_mismatch",
+        "contradiction_signal"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [
+        1
+      ],
+      "support": [],
+      "contradiction": [
+        "E1"
+      ],
+      "timings_ms": {
+        "claim_preparation_ms": 0.1,
+        "association_ms": 0.02,
+        "model_load_ms": 0,
+        "inference_ms": 62.83,
+        "consistency_ms": 0.13,
+        "policy_ms": 0.07,
+        "construction_ms": 0.09,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 63.68
+      }
+    },
+    {
+      "id": "D10",
+      "gold": "insufficient",
+      "raw": "supported",
+      "policy": "insufficient",
+      "category": "entity",
+      "reasons": [
+        "no_complete_support"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.09,
+        "association_ms": 0.02,
+        "model_load_ms": 0,
+        "inference_ms": 52.95,
+        "consistency_ms": 0.04,
+        "policy_ms": 0.07,
+        "construction_ms": 0.17,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 53.67
+      }
+    },
+    {
+      "id": "D11",
+      "gold": "supported",
+      "raw": "supported",
+      "policy": "supported",
+      "category": "paraphrase",
+      "reasons": [
+        "within_support_policy"
+      ],
+      "gold_support": [
+        1
+      ],
+      "gold_contradiction": [],
+      "support": [
+        "E1"
+      ],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.11,
+        "association_ms": 0.02,
+        "model_load_ms": 0,
+        "inference_ms": 50.37,
+        "consistency_ms": 0.04,
+        "policy_ms": 0.06,
+        "construction_ms": 0.15,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 51.18
+      }
+    },
+    {
+      "id": "D12",
+      "gold": "contradicted",
+      "raw": "contradicted",
+      "policy": "contradicted",
+      "category": "negation",
+      "reasons": [
+        "contradiction_signal"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [
+        1
+      ],
+      "support": [],
+      "contradiction": [
+        "E1"
+      ],
+      "timings_ms": {
+        "claim_preparation_ms": 0.07,
+        "association_ms": 0.02,
+        "model_load_ms": 0,
+        "inference_ms": 44.01,
+        "consistency_ms": 0.03,
+        "policy_ms": 0.07,
+        "construction_ms": 0.06,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 44.58
+      }
+    },
+    {
+      "id": "D13",
+      "gold": "conflicting",
+      "raw": "conflicting",
+      "policy": "conflicting",
+      "category": "conflict",
+      "reasons": [
+        "quantities_match",
+        "same_scope_quantity_mismatch",
+        "attributable_same_scope_reports"
+      ],
+      "gold_support": [
+        1
+      ],
+      "gold_contradiction": [
+        2
+      ],
+      "support": [
+        "E1"
+      ],
+      "contradiction": [
+        "E2"
+      ],
+      "timings_ms": {
+        "claim_preparation_ms": 0.06,
+        "association_ms": 0.03,
+        "model_load_ms": 0,
+        "inference_ms": 68.33,
+        "consistency_ms": 0.14,
+        "policy_ms": 0.07,
+        "construction_ms": 0.17,
+        "premise_pairs": 2,
+        "evaluated_windows": 2,
+        "total": 69.28
+      }
+    },
+    {
+      "id": "D14",
+      "gold": "supported",
+      "raw": "contradicted",
+      "policy": "supported",
+      "category": "multi",
+      "reasons": [
+        "same_metric_scope_comparison",
+        "within_support_policy"
+      ],
+      "gold_support": [
+        1,
+        2
+      ],
+      "gold_contradiction": [],
+      "support": [
+        "E1",
+        "E2"
+      ],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.07,
+        "association_ms": 0.1,
+        "model_load_ms": 0,
+        "inference_ms": 110.26,
+        "consistency_ms": 0.11,
+        "policy_ms": 0.11,
+        "construction_ms": 0.12,
+        "premise_pairs": 3,
+        "evaluated_windows": 3,
+        "total": 111.31
+      }
+    },
+    {
+      "id": "D15",
+      "gold": "insufficient",
+      "raw": "insufficient",
+      "policy": "insufficient",
+      "category": "multi",
+      "reasons": [
+        "no_complete_support"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.11,
+        "association_ms": 0.12,
+        "model_load_ms": 0,
+        "inference_ms": 67.88,
+        "consistency_ms": 0.04,
+        "policy_ms": 0.08,
+        "construction_ms": 0.07,
+        "premise_pairs": 2,
+        "evaluated_windows": 2,
+        "total": 68.82
+      }
+    },
+    {
+      "id": "D16",
+      "gold": "insufficient",
+      "raw": "insufficient",
+      "policy": "insufficient",
+      "category": "partial",
+      "reasons": [
+        "no_complete_support"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.09,
+        "association_ms": 0.04,
+        "model_load_ms": 0,
+        "inference_ms": 52.26,
+        "consistency_ms": 0.03,
+        "policy_ms": 0.05,
+        "construction_ms": 0.07,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 52.92
+      }
+    },
+    {
+      "id": "D17",
+      "gold": "contradicted",
+      "raw": "contradicted",
+      "policy": "contradicted",
+      "category": "negative_number",
+      "reasons": [
+        "same_scope_quantity_mismatch",
+        "contradiction_signal"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [
+        1
+      ],
+      "support": [],
+      "contradiction": [
+        "E1"
+      ],
+      "timings_ms": {
+        "claim_preparation_ms": 0.06,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 49.47,
+        "consistency_ms": 0.1,
+        "policy_ms": 0.05,
+        "construction_ms": 0.07,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 50.09
+      }
+    },
+    {
+      "id": "D18",
+      "gold": "supported",
+      "raw": "contradicted",
+      "policy": "insufficient",
+      "category": "percent_decimal",
+      "reasons": [
+        "quantities_match",
+        "no_complete_support"
+      ],
+      "gold_support": [
+        1
+      ],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.06,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 51.23,
+        "consistency_ms": 0.09,
+        "policy_ms": 0.05,
+        "construction_ms": 0.07,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 51.81
+      }
+    },
+    {
+      "id": "D19",
+      "gold": "insufficient",
+      "raw": "contradicted",
+      "policy": "contradicted",
+      "category": "scope",
+      "reasons": [
+        "contradiction_signal"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [
+        "E1"
+      ],
+      "timings_ms": {
+        "claim_preparation_ms": 0.09,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 45.84,
+        "consistency_ms": 0.03,
+        "policy_ms": 0.05,
+        "construction_ms": 0.07,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 46.38
+      }
+    },
+    {
+      "id": "D20",
+      "gold": "supported",
+      "raw": "supported",
+      "policy": "supported",
+      "category": "paraphrase",
+      "reasons": [
+        "within_support_policy"
+      ],
+      "gold_support": [
+        1
+      ],
+      "gold_contradiction": [],
+      "support": [
+        "E1"
+      ],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.09,
+        "association_ms": 0.02,
+        "model_load_ms": 0,
+        "inference_ms": 44.59,
+        "consistency_ms": 0.03,
+        "policy_ms": 0.05,
+        "construction_ms": 0.1,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 45.32
+      }
+    },
+    {
+      "id": "D21",
+      "gold": "contradicted",
+      "raw": "contradicted",
+      "policy": "contradicted",
+      "category": "negation",
+      "reasons": [
+        "contradiction_signal"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [
+        1
+      ],
+      "support": [],
+      "contradiction": [
+        "E1"
+      ],
+      "timings_ms": {
+        "claim_preparation_ms": 0.05,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 54.54,
+        "consistency_ms": 0.03,
+        "policy_ms": 0.06,
+        "construction_ms": 0.07,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 55.06
+      }
+    },
+    {
+      "id": "D22",
+      "gold": "insufficient",
+      "raw": "contradicted",
+      "policy": "insufficient",
+      "category": "difficult_negative",
+      "reasons": [
+        "no_complete_support"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.05,
+        "association_ms": 0.02,
+        "model_load_ms": 0,
+        "inference_ms": 46.28,
+        "consistency_ms": 0.03,
+        "policy_ms": 0.09,
+        "construction_ms": 0.08,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 46.84
+      }
+    },
+    {
+      "id": "D23",
+      "gold": "insufficient",
+      "raw": "insufficient",
+      "policy": "insufficient",
+      "category": "numeric",
+      "reasons": [
+        "quantities_unresolved",
+        "no_complete_support"
+      ],
+      "gold_support": [],
+      "gold_contradiction": [],
+      "support": [],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.06,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 47.29,
+        "consistency_ms": 0.11,
+        "policy_ms": 0.06,
+        "construction_ms": 0.08,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 47.89
+      }
+    },
+    {
+      "id": "D24",
+      "gold": "supported",
+      "raw": "supported",
+      "policy": "supported",
+      "category": "numeric",
+      "reasons": [
+        "quantities_match",
+        "within_support_policy"
+      ],
+      "gold_support": [
+        1
+      ],
+      "gold_contradiction": [],
+      "support": [
+        "E1"
+      ],
+      "contradiction": [],
+      "timings_ms": {
+        "claim_preparation_ms": 0.06,
+        "association_ms": 0.01,
+        "model_load_ms": 0,
+        "inference_ms": 43.71,
+        "consistency_ms": 0.13,
+        "policy_ms": 0.07,
+        "construction_ms": 0.13,
+        "premise_pairs": 1,
+        "evaluated_windows": 1,
+        "total": 44.4
+      }
+    }
+  ]
+}

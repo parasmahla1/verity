@@ -164,3 +164,34 @@ class Citation(Base):
     role: Mapped[str] = mapped_column(String(12), default="assistant")
     quote_start: Mapped[int | None]
     quote_end: Mapped[int | None]
+
+
+class VerificationRun(Timestamps, Base):
+    __tablename__ = "research_verification_runs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "workspace_id"],
+            ["retrieval_runs.id", "retrieval_runs.workspace_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["message_id", "run_id", "role"],
+            ["research_messages.id", "research_messages.run_id", "research_messages.role"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("role = 'assistant'", name="ck_verification_assistant"),
+        CheckConstraint(
+            "status IN ('supported','partially_supported','conflicting_evidence',"
+            "'insufficient_evidence','verification_unavailable')",
+            name="ck_verification_status",
+        ),
+        UniqueConstraint("message_id", name="uq_verification_message"),
+    )
+
+    run_id: Mapped[UUID] = mapped_column(primary_key=True)
+    workspace_id: Mapped[UUID]
+    message_id: Mapped[UUID]
+    role: Mapped[str] = mapped_column(String(12), default="assistant")
+    status: Mapped[str] = mapped_column(String(24))
+    configuration_hash: Mapped[str] = mapped_column(String(64))
+    record: Mapped[dict] = mapped_column(JSONB)

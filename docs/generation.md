@@ -25,3 +25,10 @@ The question commits before generation. Database transactions close during infer
 ## Verify
 
 Run `make setup-embedding-model`, `make dev` and `make migrate`. From a local workspace with indexed test documents, open **Research**. Use synthetic documents for a live provider check. The automated integration suite uses a controlled provider while also supporting real local BGE through its optional test marker. With a configured key, submit a question whose answer appears explicitly in a synthetic document. Check its committed citations, trace model version, finish reason and provider token usage.
+
+## Strict structured draft
+
+Strict mode uses the versioned `verity-atomic-claims-v1` schema. The provider proposes standalone
+claims, evidence IDs, and optional exact quotations. The service assesses each well-formed claim
+locally and constructs the published answer from that result. It emits verification progress
+before the committed terminal event. [Draft schema, SSE and final publication](grounding-verification.md)

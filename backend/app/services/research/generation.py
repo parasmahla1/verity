@@ -1,9 +1,11 @@
+from __future__ import annotations
+
 import asyncio
 import json
 import re
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 import httpx2
 from google import genai
@@ -13,6 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.core.config import Settings
 from app.core.exceptions import ApplicationError
 from app.services.research.retrieval import Source
+
+if TYPE_CHECKING:
+    from app.services.research.drafts import Draft
 
 PROMPT_VERSION = "verity-evidence-v3"
 SYSTEM = """You are Verity, a document research assistant. Respond using only the supplied
@@ -72,15 +77,16 @@ class Context:
 
 
 @dataclass(frozen=True)
-class Generation:
-    answer: GeneratedAnswer
+class Generation[Generated]:
+    answer: Generated
     metrics: dict
     profile: dict
 
 
 class LLMProvider(Protocol):
     def profile(self) -> dict: ...
-    async def generate(self, context: Context) -> Generation: ...
+    async def generate(self, context: Context) -> Generation[GeneratedAnswer]: ...
+    async def generate_draft(self, context: Context, max_claims: int) -> Generation[Draft]: ...
 
 
 def coverage(source: Source) -> set[tuple[int, int]]:
@@ -103,7 +109,12 @@ def source_payload(source: Source, evidence_id: str):
 
 
 def build_context(
-    question: str, candidates: list[Source], budget: int, output_tokens: int
+    question: str,
+    candidates: list[Source],
+    budget: int,
+    output_tokens: int,
+    *,
+    strict: bool = False,
 ) -> Context:
     evidence: list[dict] = []
     selections: list[Selection] = []
@@ -111,9 +122,12 @@ def build_context(
     seen_chunks = set()
     seen_coverage: dict = {}
     # UTF-8 bytes plus envelope and output reserve provide a conservative local budget.
-    base = (
-        len(SYSTEM.encode()) + len(json.dumps(GeneratedAnswer.model_json_schema()).encode()) + 256
-    )
+    instruction, schema = SYSTEM, GeneratedAnswer.model_json_schema()
+    if strict:
+        from app.services.research.drafts import INSTRUCTION, draft_output_schema
+
+        instruction, schema = INSTRUCTION, draft_output_schema()
+    base = len(instruction.encode()) + len(json.dumps(schema).encode()) + 256
 
     def encode(items):
         return json.dumps({"question": question, "evidence": items}, ensure_ascii=False)
@@ -197,7 +211,27 @@ class Gemini:
             "max_output_tokens": self.settings.llm_max_output_tokens,
         }
 
-    async def generate(self, context: Context) -> Generation:
+    async def generate(self, context: Context) -> Generation[GeneratedAnswer]:
+        return await self._generate(context, SYSTEM, GeneratedAnswer)
+
+    async def generate_draft(self, context: Context, max_claims: int) -> Generation[Draft]:
+        from app.services.research.drafts import INSTRUCTION, Draft, draft_output_schema
+
+        return await self._generate(
+            context,
+            f"{INSTRUCTION} Return at most {max_claims} claims.",
+            Draft,
+            output_schema=draft_output_schema(),
+        )
+
+    async def _generate[T: BaseModel](
+        self,
+        context: Context,
+        instruction: str,
+        schema: type[T],
+        *,
+        output_schema: dict | None = None,
+    ) -> Generation[T]:
         key = self.settings.gemini_api_key
         if key is None:
             raise ApplicationError(
@@ -208,10 +242,12 @@ class Gemini:
         timeout = self.settings.llm_request_timeout_seconds
         start = perf_counter()
         config = types.GenerateContentConfig(
-            system_instruction=SYSTEM,
+            system_instruction=instruction,
             max_output_tokens=self.settings.llm_max_output_tokens,
             response_mime_type="application/json",
-            response_json_schema=GeneratedAnswer.model_json_schema(),
+            response_json_schema=output_schema
+            if output_schema is not None
+            else schema.model_json_schema(),
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
             automatic_continuation=False,
         )
@@ -269,7 +305,7 @@ class Gemini:
             payload = reply.text or ""
             if len(payload) > 24000:
                 raise ValueError
-            answer = GeneratedAnswer.model_validate_json(payload)
+            answer = schema.model_validate_json(payload)
         except (ValidationError, ValueError):
             raise ApplicationError(
                 502, "invalid_response", "Gemini returned an invalid answer."

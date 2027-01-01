@@ -75,6 +75,8 @@ Select an inline citation to open the source PDF next to the conversation. The d
 
 Run `make setup-embedding-model` and configure `GEMINI_API_KEY` in the ignored root `.env` for answer generation. Open **Research** in a workspace after documents finish indexing. **Search options** lets you choose semantic, keyword, hybrid, or hybrid plus reranking. The reranked profile uses the optional local model installed by `make setup-reranker-model`. Submitting a question sends selected excerpts to the configured Gemini provider. [Retrieval API](docs/retrieval.md) · [Hybrid search](docs/hybrid-retrieval.md) · [Local reranking](docs/reranking.md) · [Generation and data handling](docs/generation.md)
 
+Install the optional verifier with `make setup-verifier-model`, then choose **Evidence verification** in **Search options**. Strict mode checks atomic claims locally, publishes supported assertions with citations, and abstains or qualifies the answer when evidence is insufficient or conflicting. [Grounding and model setup](docs/grounding-verification.md) · [Abstention policy](docs/abstention.md)
+
 ## Run the applications independently
 
 Install Python 3.12, uv 0.14, and Node.js 24. Enable pnpm through Corepack with `corepack enable pnpm`, or install the version pinned in `package.json` with `npm install --global pnpm@10.34.10`. Run `make setup` and `make install`. For a native API and worker with Compose-managed infrastructure, start only their dependencies.

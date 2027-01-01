@@ -110,6 +110,19 @@ class Settings(BaseSettings):
     retrieval_lexical_candidate_k: int = Field(default=30, ge=1, le=50)
     retrieval_fusion_candidate_k: int = Field(default=20, ge=1, le=50)
     retrieval_rrf_k: int = Field(default=60, ge=1, le=1000)
+    grounding_verification_mode: Literal["disabled", "strict"] = "disabled"
+    grounding_allow_strict: bool = True
+    grounding_max_claims: int = Field(default=6, ge=1, le=8)
+    grounding_max_evidence_per_claim: int = Field(default=6, ge=2, le=12)
+    grounding_max_concurrent_requests: int = Field(default=1, ge=1, le=4)
+    nli_timeout_seconds: int = Field(default=60, ge=1, le=180)
+    nli_batch_size: int = Field(default=4, ge=1, le=16)
+    nli_max_windows_per_evidence: int = Field(default=3, ge=1, le=8)
+    nli_max_total_pairs: int = Field(default=96, ge=2, le=256)
+    nli_entailment_threshold: float = Field(default=0.95, ge=0.5, le=1)
+    nli_contradiction_threshold: float = Field(default=0.90, ge=0.5, le=1)
+    nli_entailment_margin: float = Field(default=0.50, ge=0, le=1)
+    nli_contradiction_margin: float = Field(default=0.50, ge=0, le=1)
     reranker_batch_size: int = Field(default=4, ge=1, le=16)
     reranker_max_candidates: int = Field(default=30, ge=1, le=50)
     reranker_max_windows_per_candidate: int = Field(default=8, ge=1, le=32)
@@ -142,6 +155,14 @@ class Settings(BaseSettings):
             ):
                 raise ValueError("Entries must be HTTP origins")
         return origins
+
+    @model_validator(mode="after")
+    def validate_grounding(self):
+        if not self.grounding_allow_strict and self.grounding_verification_mode == "strict":
+            raise ValueError("The default verification mode must be enabled.")
+        if self.nli_batch_size > self.nli_max_total_pairs:
+            raise ValueError("The NLI batch size exceeds the total pair budget.")
+        return self
 
     @model_validator(mode="after")
     def validate_related_settings(self) -> Self:

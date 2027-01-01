@@ -35,3 +35,10 @@ An original parsed version remains eligible until a replacement commits. Success
 ## Benchmark
 
 The baseline evaluation compares both native strategies in exact and HNSW modes using one pinned BGE revision, one parser configuration, one corpus and a hand-authored set of questions. Source matches come from canonical parsed offsets. The benchmark runs without Gemini. Its scores describe the synthetic fixture and do not establish production retrieval quality. [Benchmark commands and methodology](../evaluation/README.md)
+
+## Grounding after retrieval
+
+The API can use the output of any retrieval profile for strict claim verification. The verifier
+reads only authorised passages from the generation context and leaves their ranking intact.
+It records semantic support separately from similarity, keyword ranks, RRF, and cross-encoder
+relevance. [Grounding and evidence association](grounding-verification.md)

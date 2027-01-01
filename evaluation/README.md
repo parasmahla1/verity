@@ -130,3 +130,77 @@ VERITY_CITATION_FIXTURE=/tmp/verity-pdf-evaluation node --test tests/pdf-geometr
 ```
 
 The local run passed 12 of 12 precision and page-location cases. Ten quotes matched uniquely, and the absent and ambiguous repeated quotes fell back to the source passage. Four rotated or cropped page fixtures also matched PDF.js text positions at all three zoom levels, for 12 successful projections. A separate synthetic PDF checked equivalent viewport rectangles with a nonzero media box origin. The fixture runner tests source location and records no measure of claim support.
+
+## Claim verification and paired E3/E4 evaluation
+
+[grounding_cases.tsv](grounding_cases.tsv) contains 64 self-authored examples with reviewed
+source text, independent expected labels, source IDs, and annotation notes. The 24 development
+examples and 40 held-out examples use distinct report subjects. The development runner selects
+among four threshold/margin combinations by first minimizing unsupported acceptance, then
+maximizing macro F1 and supported retention, with the higher entailment threshold as a final
+tie-break. The margins in this grid are below the minimum gap implied by their
+corresponding score thresholds, so this experiment did not isolate a margin effect.
+[Frozen configuration](grounding_policy.json)
+
+```bash
+cd backend
+uv run --locked --extra embedding python -m app.verification.assets
+PYTHONPATH=. uv run --locked --extra embedding python ../evaluation/grounding_benchmark.py dev \
+  --freeze /tmp/verity-grounding-policy.json --json /tmp/verity-grounding-dev.json
+PYTHONPATH=. uv run --locked --extra embedding python ../evaluation/grounding_benchmark.py heldout \
+  --freeze /tmp/verity-grounding-policy.json --json /tmp/verity-grounding-heldout.json
+```
+
+The held-out strict policy achieved **30/40 accuracy**, **0.7745 macro F1**, **9/14 supported
+claim retention**, and **26/26 unsupported claim rejection**. Equivalent quantities often
+failed to pass the semantic threshold, even when the deterministic unit normalizer recognized
+the equivalence. The model also confused two distinct doors and classified an irrelevant
+negation as a conflict. [Development report](results/grounding-dev.md) ·
+[Held-out report](results/grounding-heldout.md) · [Held-out data](results/grounding-heldout.json)
+
+The paired answer evaluation uploads and parses synthetic PDFs, builds structure-aware
+chunks and BGE embeddings, and runs PostgreSQL keyword and vector retrieval, RRF, and the
+real BGE reranker. E3 and E4 receive exactly the same retrieved excerpts and hand-authored
+structured draft for each of 14 questions. E3 validates citations and publishes the draft
+assertions. E4 applies the frozen strict policy before publication. The supplementary
+E2 + verification run uses the same documents, questions, draft claims and verifier on the
+hybrid pool without reranking.
+
+| Answer metric | E3 | E4 | E2 + verification |
+| --- | ---: | ---: | ---: |
+| Fully correct responses, including correct abstention | 6/14 | 12/14 | 12/14 |
+| Faithful factual assertions | 7/15 | 9/9 | 9/9 |
+| Unsupported factual assertions | 8/15 | 0/9 | 0/9 |
+| Citation support precision | 8/16 | 10/10 | 10/10 |
+| Citation support recall | 8/12 | 10/12 | 10/12 |
+| Gold answer coverage, by claim | 7/9 | 7/9 | 7/9 |
+| Answer coverage, by question | 14/14 | 8/14 | 8/14 |
+| Abstention precision | Undefined | 5/6 | 5/6 |
+| Abstention recall | 0/5 | 5/5 | 5/5 |
+| Abstention F1 | 0 | 0.9091 | 0.9091 |
+| False abstention on answerable questions | 0/9 | 1/9 | 1/9 |
+| Partial responses | 0 | 1 | 1 |
+| Warm measured response p50/p95 | 0.82 / 1.12 s | 1.12 / 1.45 s | 0.36 / 0.52 s |
+
+There were two correctly attributed quantitative discrepancies and one false conflict on
+the separate-door reports. E4 abstained on an answerable equivalent-duration question.
+Gold assertions and relevant citations are reviewed independently from verifier outputs.
+The small paired evaluation times exclude external generation, HTTP and answer persistence.
+Models ran on CPU with two inference threads, inside Docker. The paired process peaked at
+1124.9 MiB resident memory as measured by Linux. The measurement includes the three models
+and fixtures, and varies with process and page residency. The standalone report measures
+cold model initialization separately from warm claim verification. [Paired machine-readable report](results/grounding-ablation.json) ·
+[Question annotations](grounding_answers.py) · [Development results](results/grounding-dev.json)
+
+To reproduce the paired test, install the BGE embedding, BGE reranking and MiniLM NLI caches
+locally or provide their cache directories in the process environment. Point the test DSN
+at a disposable pgvector server. The integration fixture creates and drops its own uniquely
+named database.
+
+```bash
+mkdir -p /tmp/verity-grounding
+VERITY_TEST_DATABASE_URL='postgresql+psycopg://verity_test:local-test-password@127.0.0.1:55432/verity_test' \
+VERITY_GROUNDING_ABLATION_REPORT_DIR=/tmp/verity-grounding \
+  uv run --project backend --locked --extra embedding pytest \
+  backend/tests/integration/test_grounding_ablation.py -m real_nli
+```

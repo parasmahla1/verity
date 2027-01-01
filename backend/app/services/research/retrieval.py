@@ -50,6 +50,7 @@ class SearchRequest(BaseModel):
 
 class QuestionRequest(SearchRequest):
     request_id: UUID
+    verification_mode: Literal["disabled", "strict"] | None = None
 
 
 class PipelineConfig(BaseModel):

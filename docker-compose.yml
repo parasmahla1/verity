@@ -154,6 +154,20 @@ services:
       RERANKER_MAX_TOTAL_PAIRS: ${RERANKER_MAX_TOTAL_PAIRS:-80}
       RERANKER_TIMEOUT_SECONDS: ${RERANKER_TIMEOUT_SECONDS:-90}
       RERANKER_MAX_CONCURRENT_REQUESTS: ${RERANKER_MAX_CONCURRENT_REQUESTS:-1}
+      NLI_MODEL_CACHE_DIR: /embedding-models/verifier
+      GROUNDING_VERIFICATION_MODE: ${GROUNDING_VERIFICATION_MODE:-disabled}
+      GROUNDING_ALLOW_STRICT: ${GROUNDING_ALLOW_STRICT:-true}
+      GROUNDING_MAX_CLAIMS: ${GROUNDING_MAX_CLAIMS:-6}
+      GROUNDING_MAX_EVIDENCE_PER_CLAIM: ${GROUNDING_MAX_EVIDENCE_PER_CLAIM:-6}
+      GROUNDING_MAX_CONCURRENT_REQUESTS: ${GROUNDING_MAX_CONCURRENT_REQUESTS:-1}
+      NLI_TIMEOUT_SECONDS: ${NLI_TIMEOUT_SECONDS:-60}
+      NLI_BATCH_SIZE: ${NLI_BATCH_SIZE:-4}
+      NLI_MAX_WINDOWS_PER_EVIDENCE: ${NLI_MAX_WINDOWS_PER_EVIDENCE:-3}
+      NLI_MAX_TOTAL_PAIRS: ${NLI_MAX_TOTAL_PAIRS:-96}
+      NLI_ENTAILMENT_THRESHOLD: ${NLI_ENTAILMENT_THRESHOLD:-0.95}
+      NLI_CONTRADICTION_THRESHOLD: ${NLI_CONTRADICTION_THRESHOLD:-0.90}
+      NLI_ENTAILMENT_MARGIN: ${NLI_ENTAILMENT_MARGIN:-0.50}
+      NLI_CONTRADICTION_MARGIN: ${NLI_CONTRADICTION_MARGIN:-0.50}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-768}
@@ -263,6 +277,16 @@ services:
     environment:
       RERANKER_MODEL_CACHE_DIR: /embedding-models/reranker
     command: ["python", "-m", "app.reranking.assets"]
+    restart: "no"
+    volumes:
+      - embedding_models:/embedding-models
+
+  verifier-model:
+    <<: *backend
+    profiles: ["verifier-setup"]
+    environment:
+      NLI_MODEL_CACHE_DIR: /embedding-models/verifier
+    command: ["python", "-m", "app.verification.assets"]
     restart: "no"
     volumes:
       - embedding_models:/embedding-models

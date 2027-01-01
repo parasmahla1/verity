@@ -7,7 +7,10 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.exceptions import ApplicationError
 from app.core.permissions import Permission
+from app.services.research.drafts import Draft, prepare
 from app.services.research.generation import build_context, insufficient, validate
+from app.services.research.grounding import ABSTENTION, Grounded, Policy
+from app.services.research.grounding import elapsed as grounding_elapsed
 from app.services.research.history import (
     FAILURES,
     finish,
@@ -123,7 +126,7 @@ async def search(app, workspace, user, body, config):
         app.state.research_limit.release()
 
 
-async def execute(app, workspace, user, conversation, identity, body, config, emit):
+async def execute(app, workspace, user, conversation, identity, body, config, emit, strict=False):
     started = perf_counter()
     metrics = {}
     reserved = False
@@ -168,6 +171,7 @@ async def execute(app, workspace, user, conversation, identity, body, config, em
             result.final,
             config.context_token_budget,
             settings.llm_max_output_tokens,
+            strict=strict,
         )
         metrics |= {
             "context_ms": round((perf_counter() - measured) * 1000, 2),
@@ -188,18 +192,28 @@ async def execute(app, workspace, user, conversation, identity, body, config, em
             result,
             metrics,
             profile,
+            strict,
         )
         await emit("context_prepared", {"context_count": len(context.evidence_ids)})
+        draft = None
+        grounding = None
         if context.evidence_ids:
             await emit("generation_started", {"model": profile["model"]})
             generation_started = perf_counter()
             try:
-                generated = await provider.generate(context)
+                generated = (
+                    await provider.generate_draft(context, settings.grounding_max_claims)
+                    if strict
+                    else await provider.generate(context)
+                )
             finally:
                 metrics["generation_ms"] = round((perf_counter() - generation_started) * 1000, 2)
             metrics |= generated.metrics
             profile = generated.profile
-            answer = validate(generated.answer, context)
+            if strict:
+                draft = Draft.model_validate(generated.answer)
+            else:
+                answer = validate(generated.answer, context)
         elif not metrics["eligible_documents"]:
             answer = insufficient(
                 "No documents are indexed for this configuration. Finish indexing sources."
@@ -207,6 +221,50 @@ async def execute(app, workspace, user, conversation, identity, body, config, em
         else:
             answer = insufficient(
                 "No matching evidence was available for the selected search profile."
+            )
+        if strict:
+            await emit("verification_started", {})
+            fields = {"workspace_id": str(workspace), "run_id": str(identity)}
+            logger.info("Claim verification requested", extra={"fields": fields})
+            if draft is None:
+                draft = Draft(status="insufficient_evidence", claims=[])
+            claim_start = perf_counter()
+            claims = prepare(draft, context, settings.grounding_max_claims)
+            claim_ms = grounding_elapsed(claim_start)
+            await emit("claims_prepared", {"claim_count": len(claims)})
+            if claims and draft.status != "insufficient_evidence":
+                await emit("evidence_assessment_started", {"claim_count": len(claims)})
+                grounding = await app.state.verifier.verify(claims, context, draft, claim_ms)
+            else:
+                answer = insufficient(ABSTENTION)
+                grounding = Grounded(
+                    answer,
+                    "insufficient_evidence",
+                    [],
+                    Policy.from_settings(settings).record(),
+                    {"claim_preparation_ms": claim_ms},
+                    claim_ms,
+                )
+            answer = grounding.answer
+            summary = grounding.summary()
+            await emit("verification_completed", summary)
+            await emit("final_answer_prepared", {"status": grounding.outcome})
+            metrics["verification_ms"] = grounding.duration_ms
+            logger.info(
+                "Claim verification completed",
+                extra={
+                    "fields": fields
+                    | summary
+                    | grounding.timings
+                    | {
+                        "model": grounding.configuration["model"],
+                        "error": grounding.error,
+                        "quantity_mismatches": sum(
+                            "same_scope_quantity_mismatch" in claim.reasons
+                            for claim in grounding.claims
+                        ),
+                    }
+                },
             )
         metrics["total_ms"] = round((perf_counter() - started) * 1000, 2)
         result = await in_db(
@@ -220,6 +278,7 @@ async def execute(app, workspace, user, conversation, identity, body, config, em
             answer,
             metrics,
             profile,
+            grounding,
         )
         await emit("response_completed", result)
         logger.info("Research completed", extra={"fields": {"run_id": str(identity), **metrics}})

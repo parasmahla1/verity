@@ -1,0 +1,65 @@
+id	split	category	label	claim	passages	support	contradiction	annotation
+D01	dev	paraphrase	supported	The pump was installed.	The pump was installed before the pressure check.	1	-	The installation is asserted explicitly.
+D02	dev	negation	contradicted	The reserve tank overflowed.	The reserve tank never overflowed during the test.	-	1	The explicit negation covers the test.
+D03	dev	difficult_negative	insufficient	The seals were replaced.	The maintenance team inspected the seals for cracks.	-	-	Inspection does not establish replacement.
+D04	dev	numeric	supported	Lark achieved 91% accuracy on Delta.	Lark achieved 91% accuracy on Delta.	1	-	The reported result and the test split agree.
+D05	dev	numeric	contradicted	Dawn achieved 92% accuracy on Cedar.	Dawn achieved 82% accuracy on Cedar.	-	1	Same subject metric and dataset with different numbers.
+D06	dev	scope	insufficient	Willow achieved 89% accuracy on Cedar.	Willow achieved 91% accuracy on Maple.	-	-	Results on Maple do not determine Cedar.
+D07	dev	units	supported	The cooling time was 60 seconds.	The cooling time was 1 minute.	1	-	A minute equals sixty seconds.
+D08	dev	units	insufficient	The mass was 6 kilograms.	The volume was 6 liters.	-	-	Mass and volume are different measurements.
+D09	dev	date	contradicted	The panel was approved on 2024-08-11.	The panel was approved on 2024-08-12.	-	1	The only reported approval date differs.
+D10	dev	entity	insufficient	Fern uses a copper lining.	Birch uses a copper lining.	-	-	The construction of Birch says nothing about Fern.
+D11	dev	paraphrase	supported	Cooling fan failures delayed the experiment.	The experiment was delayed because its cooling fans failed.	1	-	Both statements assert the same cause.
+D12	dev	negation	contradicted	The backup relay closed.	The backup relay was stuck open and never closed.	-	1	An explicit denial covers the event.
+D13	dev	conflict	conflicting	Larch achieved 92% accuracy on Vale.	Larch achieved 92% accuracy on Vale. || Larch achieved 84% accuracy on Vale.	1	2	The reports disagree for the same named evaluation.
+D14	dev	multi	supported	Oak outperformed Birch in accuracy on Garden.	Oak achieved 93% accuracy on Garden. || Birch achieved 79% accuracy on Garden.	1,2	-	Both accuracy scores are required for the comparison.
+D15	dev	multi	insufficient	Hazel outperformed Cedar in accuracy on Meadow.	Hazel achieved 94% accuracy on Meadow. || Cedar achieved 80% accuracy on Orchard.	-	-	The scores describe different datasets.
+D16	dev	partial	insufficient	The station archived all recordings permanently.	The station archived the recordings from the pilot shift.	-	-	The remaining shifts and permanence are unestablished.
+D17	dev	negative_number	contradicted	The sensor bias was -0.4 grams.	The sensor bias was -0.7 grams.	-	1	The signed bias is different for the same sensor.
+D18	dev	percent_decimal	supported	Spruce achieved 0.92 accuracy on Grove.	Spruce achieved 92% accuracy on Grove.	1	-	The fraction and percentage denote the same accuracy.
+D19	dev	scope	insufficient	The induction coil worked at high humidity.	The induction coil worked in dry air.	-	-	The tested humidity differs.
+D20	dev	paraphrase	supported	The envelope was sealed before shipping.	The team sealed the envelope, then shipped it.	1	-	The order of events is explicit.
+D21	dev	negation	contradicted	The archive was readable after shutdown.	After shutdown the archive could not be read.	-	1	The same archive was unreadable after shutdown.
+D22	dev	difficult_negative	insufficient	The shipment arrived before the calibration.	The calibration took place after the stock review.	-	-	Neither statement dates the shipment.
+D23	dev	numeric	insufficient	The cooling duration was 15 minutes.	The storage slot held 15 containers.	-	-	The coinciding number is attached to a different measure.
+D24	dev	numeric	supported	The vent ran for 30 minutes.	The vent ran for 30 minutes.	1	-	The claim copies the observation.
+H01	heldout	paraphrase	supported	The frost damaged the upper leaves.	The upper leaves were damaged by the frost.	1	-	Voice changes without a change to meaning.
+H02	heldout	negation	contradicted	The eastern branch opened after inspection.	The eastern branch remained closed after inspection.	-	1	Closed and opened disagree within the same interval.
+H03	heldout	difficult_negative	insufficient	The specimen had been disinfected.	The team wiped the tray before examining the specimen.	-	-	The action applies to the tray.
+H04	heldout	numeric	supported	Juniper achieved 87% accuracy on Basin.	Juniper achieved 87% accuracy on Basin.	1	-	Same system metric and dataset.
+H05	heldout	numeric	contradicted	Vireo achieved 76% accuracy on Quarry.	Vireo achieved 73% accuracy on Quarry.	-	1	The test is the same and the reported scores differ.
+H06	heldout	scope	insufficient	Sable achieved 82% accuracy on Tundra.	Sable achieved 80% accuracy on Plateau.	-	-	The two datasets are distinct.
+H07	heldout	units	supported	The flush lasted 120 seconds.	The flush lasted 2 minutes.	1	-	The duration is equivalent.
+H08	heldout	units	insufficient	The imported batch weighed 10 kilograms.	The imported batch occupied 10 containers.	-	-	Container count gives no weight.
+H09	heldout	date	contradicted	The invoice was filed on 2025-02-12.	The invoice was filed on 2025-02-15.	-	1	The dates conflict for the same filing.
+H10	heldout	entity	insufficient	The Saffron unit used a ceramic sleeve.	The Marigold unit used a ceramic sleeve.	-	-	The claim changes the unit.
+H11	heldout	paraphrase	supported	The torn membrane released the dye.	The dye escaped when the membrane tore.	1	-	The release mechanism matches.
+H12	heldout	negation	contradicted	The spare circuit was energized.	The spare circuit was never energized.	-	1	The report explicitly denies the claimed action.
+H13	heldout	conflict	conflicting	Finch achieved 94% accuracy on Harbor.	Finch achieved 94% accuracy on Harbor. || Finch achieved 83% accuracy on Harbor.	1	2	Separate reports disagree in the same named scope.
+H14	heldout	multi	supported	Alder outperformed Rowan in precision on Summit.	Alder achieved 95% precision on Summit. || Rowan achieved 84% precision on Summit.	1,2	-	Alder has higher precision on the same dataset.
+H15	heldout	multi	insufficient	Kite outperformed Tern in accuracy on Shoal.	Kite achieved 92% accuracy on Shoal. || Tern achieved 75% recall on Shoal.	-	-	A comparison needs matching metrics.
+H16	heldout	partial	insufficient	Every notebook was digitized.	The first notebook was digitized after the audit.	-	-	The rest of the collection is unaccounted for.
+H17	heldout	negative_number	contradicted	The offset was -0.8 meters.	The offset was -0.3 meters.	-	1	The signed offsets differ.
+H18	heldout	percent_decimal	supported	Gannet achieved 0.86 recall on Shoal.	Gannet achieved 86% recall on Shoal.	1	-	The number is equivalent in both formats.
+H19	heldout	scope	insufficient	The resin cured underwater.	The resin cured in a ventilated cabinet.	-	-	The reported environment differs.
+H20	heldout	paraphrase	supported	The bridge reopened after the inspection.	The inspectors completed their review before the bridge reopened.	1	-	The reported event order agrees.
+H21	heldout	negation	contradicted	The culture was viable after storage.	No viable culture remained after storage.	-	1	The quantification explicitly excludes viability.
+H22	heldout	difficult_negative	insufficient	Dampness caused the detector failures.	Detector failures were logged in a room where dampness was also measured.	-	-	Co-occurrence alone does not establish causation.
+H23	heldout	numeric	insufficient	The weld lasted for 24 seconds.	The tray contained 24 samples.	-	-	The count cannot support a duration.
+H24	heldout	numeric	supported	The shutter stayed open for 45 seconds.	The shutter stayed open for 45 seconds.	1	-	The same duration is reported explicitly.
+H25	heldout	comparison	insufficient	The drift rate exceeded 7 meters per hour.	The report states that three observations were made.	-	-	The evidence contains no drift rate.
+H26	heldout	multi	supported	Ibis underperformed Heron in recall on Estuary.	Ibis achieved 62% recall on Estuary. || Heron achieved 83% recall on Estuary.	1,2	-	Both passages establish the recall ordering.
+H27	heldout	multi	contradicted	Quartz outperformed Flint in accuracy on Crater.	Quartz achieved 84% accuracy on Crater. || Flint achieved 84% accuracy on Crater.	-	1,2	The equal values do not support an ordering.
+H28	heldout	metric	insufficient	The reed estimator had high recall.	The reed estimator had high precision.	-	-	The two measures are independent.
+H29	heldout	distraction	supported	The service hatch was locked.	The service hatch was locked. || The delivery door was left unlocked.	1	-	The unlocked door is a different entity.
+H30	heldout	conflict	conflicting	The capsule mass was 8 grams.	The capsule mass was 8 grams. || The capsule mass was 5 grams.	1	2	The measurements concern the same capsule.
+H31	heldout	scope	supported	Sparrow achieved 82% accuracy at 12 volts.	Sparrow achieved 82% accuracy at 12 volts. || Sparrow achieved 77% accuracy at 9 volts.	1	-	The second voltage is outside the claim scope.
+H32	heldout	negative_number	supported	The displacement was -2 meters.	The displacement was -2 meters.	1	-	The direction and magnitude are directly asserted.
+H33	heldout	units	contradicted	The sprayer ran for 1 hour.	The sprayer ran for 1 minute.	-	1	The units denote different durations.
+H34	heldout	units	supported	The calibration slug weighed 1 kilogram.	The calibration slug weighed 1000 grams.	1	-	The two units express the same mass.
+H35	heldout	difficult_negative	insufficient	The amber lever was installed.	The amber lever was ordered for the test rig.	-	-	An order does not imply installation.
+H36	heldout	paraphrase	supported	The main gauge stopped working.	The main gauge failed during the calibration.	1	-	Failure supports that the gauge stopped working.
+H37	heldout	ambiguity	insufficient	The authors considered conductivity after exposure.	The notes mark the sample as conductive before exposure.	-	-	The evidence addresses a different time.
+H38	heldout	conflict	conflicting	The incubation lasted 10 minutes.	The incubation lasted 10 minutes. || The incubation lasted 15 minutes.	1	2	Both refer to the same incubation.
+H39	heldout	conflict	conflicting	The alert lamp turned on.	The alert lamp turned on. || The alert lamp did not turn on.	1	2	The two accounts explicitly disagree.
+H40	heldout	partial	insufficient	The finance office approved the final budget permanently.	The finance office conditionally approved the draft budget.	-	-	Both finality and permanence are absent.

@@ -22,4 +22,5 @@ backend/.tokenizer/
 
 backend/.embedding/
 backend/.reranker/
+backend/.verifier/
 apps/web/public/pdfjs/
