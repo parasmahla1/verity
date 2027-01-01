@@ -37,6 +37,7 @@ from app.services.clerk import ClerkIdentity
 from app.services.readiness import Readiness
 from app.services.research.generation import Gemini
 from app.services.research.inference import QueryEncoder
+from app.services.research.reranking import RerankExecutor
 from app.services.storage import S3Storage
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.research_limit = CapacityLimiter(settings.retrieval_max_concurrent_queries)
         query_encoder = QueryEncoder(settings)
         app.state.query_encoder = query_encoder
+        reranker = RerankExecutor(settings)
+        app.state.reranker = reranker
         app.state.llm = Gemini(settings)
         app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
         app.state.readiness = Readiness(
@@ -77,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            reranker.close()
             query_encoder.close()
             client.close()
             redis.close()

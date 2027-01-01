@@ -275,6 +275,7 @@ def benchmark(db, settings, workspace, ids, k=8):
                             question=question,
                             strategy=strategy,
                             mode=mode,
+                            retrieval_strategy="semantic",
                             top_k=k,
                         ),
                     )
@@ -286,7 +287,7 @@ def benchmark(db, settings, workspace, ids, k=8):
                     entry = result.setdefault(
                         f"{strategy}/{mode}",
                         {
-                            "configuration": config.model_dump(mode="json"),
+                            "configuration": config.record(),
                             "configuration_hash": config.fingerprint,
                             "scores": [],
                             "latency": [],

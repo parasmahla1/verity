@@ -29,9 +29,9 @@ def model_directory() -> Path:
     return root / REVISION
 
 
-def verified(path: Path, name: str) -> Path:
+def verified(path: Path, name: str, assets=ASSETS) -> Path:
     target = path / name
-    size, expected = ASSETS[name]
+    size, expected = assets[name]
     try:
         if target.stat().st_size == size:
             with target.open("rb") as file:
@@ -39,19 +39,19 @@ def verified(path: Path, name: str) -> Path:
                     return target
     except OSError:
         pass
-    raise ModelUnavailable("The pinned local BGE assets are missing or invalid.")
+    raise ModelUnavailable("The pinned local model assets are missing or invalid.")
 
 
-def install(path: Path, names: tuple[str, ...]) -> None:
+def install(path: Path, names: tuple[str, ...], *, assets=ASSETS, model=MODEL, revision=REVISION):
     path.mkdir(parents=True, exist_ok=True)
     for name in names:
         try:
-            verified(path, name)
+            verified(path, name, assets)
             continue
         except ModelUnavailable:
             pass
-        expected_size, expected_hash = ASSETS[name]
-        url = f"https://huggingface.co/{MODEL}/resolve/{REVISION}/{name}?download=true"
+        expected_size, expected_hash = assets[name]
+        url = f"https://huggingface.co/{model}/resolve/{revision}/{name}?download=true"
         with NamedTemporaryFile(dir=path, delete=False) as output:
             staged = Path(output.name)
             try:
@@ -60,13 +60,11 @@ def install(path: Path, names: tuple[str, ...]) -> None:
                     while block := response.read(1024 * 1024):
                         size += len(block)
                         if size > expected_size:
-                            raise ModelUnavailable(
-                                "The downloaded BGE asset exceeds its pinned size."
-                            )
+                            raise ModelUnavailable("The downloaded asset exceeds its pinned size.")
                         digest.update(block)
                         output.write(block)
                 if (size, digest.hexdigest()) != (expected_size, expected_hash):
-                    raise ModelUnavailable("The downloaded BGE asset failed verification.")
+                    raise ModelUnavailable("The downloaded asset failed verification.")
                 output.close()
                 staged.chmod(0o644)
                 staged.replace(path / name)

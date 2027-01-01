@@ -4,6 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -12,10 +13,12 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.orm import Mapped, deferred, mapped_column
 
 from app.models.workspaces import Base, Timestamps
+
+SEARCH_VECTOR = "to_tsvector('pg_catalog.english'::regconfig, normalize(text, NFKC))"
 
 
 class ChunkStatus(StrEnum):
@@ -95,6 +98,7 @@ class ChunkSet(Timestamps, Base):
 class DocumentChunk(Base):
     __tablename__ = "document_chunks"
     __table_args__ = (
+        Index("ix_document_chunks_search_vector", "search_vector", postgresql_using="gin"),
         UniqueConstraint("chunk_set_id", "id", name="uq_chunk_scope"),
         UniqueConstraint("chunk_set_id", "ordinal", name="uq_document_chunk_ordinal"),
         CheckConstraint(
@@ -118,6 +122,9 @@ class DocumentChunk(Base):
     chunk_set_id: Mapped[UUID] = mapped_column(ForeignKey("chunk_sets.id", ondelete="CASCADE"))
     ordinal: Mapped[int]
     text: Mapped[str] = mapped_column(Text)
+    search_vector: Mapped[str] = deferred(
+        mapped_column(TSVECTOR, Computed(SEARCH_VECTOR, persisted=True), nullable=False)
+    )
     token_count: Mapped[int]
     character_count: Mapped[int]
     page_start: Mapped[int | None]

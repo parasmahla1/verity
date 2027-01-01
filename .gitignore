@@ -15,8 +15,10 @@ next-env.d.ts
 *.tsbuildinfo
 coverage/
 .DS_Store
+.zed
 
 # Local tokenizer vocabulary
 backend/.tokenizer/
 
 backend/.embedding/
+backend/.reranker/

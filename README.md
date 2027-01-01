@@ -71,7 +71,7 @@ After signing in, open a workspace's **Documents** page. Owners and editors can 
 
 ## Research with indexed documents
 
-Run `make setup-embedding-model` and configure `GEMINI_API_KEY` in the ignored root `.env` for answer generation. Open **Research** in a workspace after documents finish indexing. Submitting a question sends selected excerpts to the configured Gemini provider. [Retrieval and query API](docs/retrieval.md) · [Generation and data handling](docs/generation.md)
+Run `make setup-embedding-model` and configure `GEMINI_API_KEY` in the ignored root `.env` for answer generation. Open **Research** in a workspace after documents finish indexing. **Search options** lets you choose semantic, keyword, hybrid, or hybrid plus reranking. The reranked profile uses the optional local model installed by `make setup-reranker-model`. Submitting a question sends selected excerpts to the configured Gemini provider. [Retrieval API](docs/retrieval.md) · [Hybrid search](docs/hybrid-retrieval.md) · [Local reranking](docs/reranking.md) · [Generation and data handling](docs/generation.md)
 
 ## Run the applications independently
 

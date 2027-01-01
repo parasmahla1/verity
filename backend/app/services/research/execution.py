@@ -11,13 +11,15 @@ from app.services.research.generation import build_context, insufficient, valida
 from app.services.research.history import (
     FAILURES,
     finish,
+    lock_sources,
     mark_failed,
     ongoing,
     owner,
     run_for,
     stage,
 )
-from app.services.research.retrieval import retrieve, scope_counts
+from app.services.research.hybrid import RankedPool, branch_metrics, collect, elapsed, finalize
+from app.services.research.retrieval import scope_counts
 from app.services.workspaces import require_access
 
 logger = logging.getLogger(__name__)
@@ -46,9 +48,19 @@ def corpus(db, workspace, user, body, config, conversation=None, identity=None):
 
 def rank(db, workspace, user, body, config, vector):
     with db.begin():
+        db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
         db.execute(text("SET LOCAL statement_timeout = '8s'"))
         require_access(db, workspace, user, Permission.RESEARCH_QUERY, write=True)
-        return retrieve(db, workspace, config, body.document_ids, vector)
+        return collect(db, workspace, config, body.document_ids, body.question, vector)
+
+
+def check_results(db, workspace, user, config, ids, final):
+    with db.begin():
+        db.execute(text("SET LOCAL statement_timeout = '8s'"))
+        require_access(db, workspace, user, Permission.RESEARCH_QUERY, write=True)
+        lock_sources(
+            db, workspace, config, ids, [(item.document_id, item.chunk_set_id) for item in final]
+        )
 
 
 def reserve(app):
@@ -60,24 +72,53 @@ def reserve(app):
         ) from None
 
 
+async def gather(app, workspace, user, body, config, counts, metrics, emit=None):
+    started = perf_counter()
+    metrics |= {"requested_strategy": config.retrieval_strategy, "actual_strategy": None}
+    vector = None
+    if counts[0] and config.retrieval_strategy != "lexical":
+        vector, measured = await app.state.query_encoder.embed(body.question)
+        metrics |= measured
+    ranked = (
+        await in_db(app, rank, workspace, user, body, config, vector)
+        if counts[0]
+        else RankedPool([], [], branch_metrics(config, counts))
+    )
+    metrics |= ranked.metrics
+    if emit and config.pipeline:
+        for field, name in (
+            ("semantic_retrieval_ms", "semantic_retrieval_completed"),
+            ("lexical_retrieval_ms", "lexical_retrieval_completed"),
+            ("rank_fusion_ms", "rank_fusion_completed"),
+        ):
+            if field in ranked.metrics:
+                await emit(name, {"duration_ms": ranked.metrics[field]})
+    scores = None
+    if config.retrieval_strategy == "hybrid_reranked" and ranked.pool:
+        reranking_start = perf_counter()
+        if emit:
+            await emit("reranking_started", {"candidate_count": len(ranked.pool)})
+        try:
+            scores = await app.state.reranker.rerank(
+                body.question, [item.source.text for item in ranked.pool]
+            )
+        finally:
+            metrics["reranking_ms"] = elapsed(reranking_start)
+        if emit:
+            await emit("reranking_completed", {"duration_ms": metrics["reranking_ms"]})
+    result = finalize(config, ranked, scores)
+    metrics |= result.metrics | {"retrieval_total_ms": elapsed(started)}
+    return result
+
+
 async def search(app, workspace, user, body, config):
     reserve(app)
     try:
         counts = await in_db(app, corpus, workspace, user, body, config)
-        if counts[0] == 0:
-            return [], {
-                "eligible_documents": 0,
-                "excluded_documents": counts[1],
-                "eligible_chunks": 0,
-                "candidate_count": 0,
-                "retrieval_ms": 0,
-                "requested_mode": config.mode,
-                "actual_mode": None,
-                "fallback_reason": None,
-            }
-        vector, measured = await app.state.query_encoder.embed(body.question)
-        candidates, stats = await in_db(app, rank, workspace, user, body, config, vector)
-        return candidates, measured | stats
+        metrics = {}
+        result = await gather(app, workspace, user, body, config, counts, metrics)
+        await in_db(app, check_results, workspace, user, config, body.document_ids, result.final)
+        return result, metrics
     finally:
         app.state.research_limit.release()
 
@@ -90,8 +131,15 @@ async def execute(app, workspace, user, conversation, identity, body, config, em
     try:
         reserve(app)
         reserved = True
-        await emit("retrieval_started", {"mode": config.mode, "strategy": config.strategy})
-        eligible, excluded, total = await in_db(
+        await emit(
+            "retrieval_started",
+            {
+                "mode": config.mode,
+                "strategy": config.strategy,
+                "retrieval_strategy": config.retrieval_strategy,
+            },
+        )
+        counts = await in_db(
             app,
             corpus,
             workspace,
@@ -101,29 +149,23 @@ async def execute(app, workspace, user, conversation, identity, body, config, em
             conversation,
             identity,
         )
-        if not eligible:
-            candidates = []
-            metrics |= {
-                "eligible_documents": 0,
-                "excluded_documents": excluded,
-                "eligible_chunks": total,
-                "candidate_count": 0,
-                "retrieval_ms": 0,
-                "requested_mode": config.mode,
-                "actual_mode": None,
-                "fallback_reason": None,
-            }
-        else:
-            vector, measured = await app.state.query_encoder.embed(body.question)
-            metrics |= measured
-            candidates, measured = await in_db(app, rank, workspace, user, body, config, vector)
-            metrics |= measured
+        result = await gather(app, workspace, user, body, config, counts, metrics, emit)
+        logger.info(
+            "Research retrieval completed",
+            extra={
+                "fields": {
+                    "run_id": str(identity),
+                    "configuration_hash": config.fingerprint,
+                    **metrics,
+                }
+            },
+        )
         await emit("retrieval_completed", metrics)
         settings = app.state.settings
         measured = perf_counter()
         context = build_context(
             body.question,
-            candidates,
+            result.final,
             config.context_token_budget,
             settings.llm_max_output_tokens,
         )
@@ -143,6 +185,7 @@ async def execute(app, workspace, user, conversation, identity, body, config, em
             config,
             body.document_ids,
             context,
+            result,
             metrics,
             profile,
         )
@@ -157,12 +200,14 @@ async def execute(app, workspace, user, conversation, identity, body, config, em
             metrics |= generated.metrics
             profile = generated.profile
             answer = validate(generated.answer, context)
-        elif not eligible:
+        elif not metrics["eligible_documents"]:
             answer = insufficient(
                 "No documents are indexed for this configuration. Finish indexing sources."
             )
         else:
-            answer = insufficient("No usable evidence fit the selected context.")
+            answer = insufficient(
+                "No matching evidence was available for the selected search profile."
+            )
         metrics["total_ms"] = round((perf_counter() - started) * 1000, 2)
         result = await in_db(
             app,
@@ -180,12 +225,29 @@ async def execute(app, workspace, user, conversation, identity, body, config, em
         logger.info("Research completed", extra={"fields": {"run_id": str(identity), **metrics}})
     except (TimeoutError, ApplicationError, SQLAlchemyError, ValueError) as error:
         code = error.code if isinstance(error, ApplicationError) else "research_unavailable"
+        metrics["failure_component"] = (
+            "reranker"
+            if code.startswith(("reranker_", "reranking_"))
+            else "lexical"
+            if code == "lexical_retrieval_unavailable"
+            else "semantic"
+            if code.startswith(("embedding_", "semantic_retrieval_"))
+            else None
+        )
         metrics["total_ms"] = round((perf_counter() - started) * 1000, 2)
         await in_db(app, mark_failed, identity, code, metrics)
         message = FAILURES.get(code, str(error) if isinstance(error, ApplicationError) else None)
         await emit("request_failed", {"run_id": identity, "code": code, "message": message})
         logger.warning(
-            "Research request failed", extra={"fields": {"run_id": str(identity), "code": code}}
+            "Research request failed",
+            extra={
+                "fields": {
+                    "run_id": str(identity),
+                    "configuration_hash": config.fingerprint,
+                    "code": code,
+                    **metrics,
+                }
+            },
         )
     finally:
         if reserved:

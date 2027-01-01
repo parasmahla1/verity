@@ -129,7 +129,8 @@ class Candidate(Base):
     parsed_document_id: Mapped[UUID]
     chunk_set_id: Mapped[UUID]
     chunk_id: Mapped[UUID]
-    distance: Mapped[float]
+    distance: Mapped[float | None]
+    ranking: Mapped[dict | None] = mapped_column(JSONB)
     evidence_id: Mapped[str | None] = mapped_column(String(8))
     exclusion_reason: Mapped[str | None] = mapped_column(String(24))
 

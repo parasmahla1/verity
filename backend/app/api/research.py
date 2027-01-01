@@ -150,6 +150,7 @@ def traced(db, workspace, user, identity):
         require_access(db, workspace, user, Permission.CONVERSATIONS_MANAGE, write=True)
         row = history.run_for(db, workspace, user, identity, lock=True)
         info = history.turn(db, row)
+        pipeline = row.configuration.get("pipeline") or {}
         return {
             "id": row.id,
             "status": info["status"],
@@ -161,6 +162,13 @@ def traced(db, workspace, user, identity):
             "llm": row.llm_profile,
             "prompt_version": row.prompt_version,
             "embedding": {"model": BGE.model, "revision": BGE.revision},
+            "reranker": {
+                "model": pipeline["reranker_model"],
+                "revision": pipeline["reranker_revision"],
+                "input_policy": pipeline["reranker_input_policy"],
+            }
+            if pipeline.get("reranker_revision")
+            else None,
             "candidates": history.sources(db, row) if row.status != "invalidated" else [],
         }
 
@@ -210,6 +218,10 @@ def document_choices(
             "generation_enabled": settings.gemini_api_key is not None,
             "max_question_length": settings.retrieval_max_question_length,
             "max_top_k": settings.retrieval_max_top_k,
+            "max_hybrid_top_k": min(
+                settings.retrieval_max_top_k, settings.retrieval_fusion_candidate_k
+            ),
+            "default_retrieval_profile": settings.retrieval_default_profile,
         }
 
 
@@ -226,12 +238,18 @@ async def search(
     with db.begin():
         require_access(db, workspace_id, user, Permission.RESEARCH_QUERY)
     config = configure(request.app.state.settings, body)
-    chunks, metrics = await execution.search(request.app, workspace_id, user, body, config)
+    result, metrics = await execution.search(request.app, workspace_id, user, body, config)
+    rankings = {item.source.chunk_id: item.ranking for item in result.candidates}
     return {
-        "configuration": config,
+        "configuration": config.record(),
         "configuration_hash": config.fingerprint,
         "metrics": metrics,
-        "chunks": [asdict(item) | {"cosine_similarity": item.similarity} for item in chunks],
+        "chunks": [
+            asdict(item)
+            | {"cosine_similarity": item.similarity}
+            | (asdict(rankings[item.chunk_id]) if config.pipeline else {})
+            for item in result.final
+        ],
     }
 
 
@@ -314,7 +332,14 @@ def question(
         conversation_id,
         body,
         config,
-        settings.llm_request_timeout_seconds + settings.retrieval_embedding_timeout_seconds + 60,
+        settings.llm_request_timeout_seconds
+        + settings.retrieval_embedding_timeout_seconds
+        + (
+            settings.reranker_timeout_seconds
+            if config.retrieval_strategy == "hybrid_reranked"
+            else 0
+        )
+        + 60,
     )
     if fresh:
         stream = events(request.app, workspace_id, user, conversation_id, identity, body, config)

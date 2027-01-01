@@ -6,7 +6,7 @@ The current question and selected excerpts are sent to Gemini. Verity excludes c
 
 ## Evidence and citations
 
-Verity removes exact duplicates and suppresses candidates that repeat at least 85% of their primary source offsets within the same version. It budgets complete passages in rank order using a conservative estimate of one token per UTF-8 byte, plus prompt instructions, schema, envelope and output reserve. This estimate differs from Gemini's tokenizer. Provider-reported token usage is recorded separately. Passages excluded by overlap, duplication or budget remain visible in the trace.
+The selected search profile supplies the final ranked passages. Verity removes exact duplicates and suppresses candidates that repeat at least 85% of their primary source offsets within the same version. It budgets complete passages in rank order using a conservative estimate of one token per UTF-8 byte, plus prompt instructions, schema, envelope and output reserve. This estimate differs from Gemini's tokenizer. Provider-reported usage is recorded separately. The trace includes passages excluded by the fusion pool, final Top-K, overlap, duplication, or budget. [Hybrid retrieval](hybrid-retrieval.md)
 
 The prompt supplies question and passage data in a JSON envelope separate from system instructions. Passage content is untrusted and the model has no tools. Evidence IDs are assigned by the backend for each run. The final response is schema-validated and inline references must match the declared evidence IDs. Each declared ID must exist in the supplied context. The backend resolves document names, pages, and excerpts from the persisted source mapping. Citation reference integrity confirms the existence and scope of a source. It does not verify that the cited excerpt entails every claim. Prompt injection and unsupported claims remain limitations of this baseline.
 
@@ -15,6 +15,8 @@ Conversation history records model-reported `answered`, `partially_answered`, or
 ## Streaming
 
 The question endpoint uses authenticated POST and unbuffered server-sent events. It emits `request_started`, `retrieval_started`, `retrieval_completed`, `context_prepared`, and `generation_started` as stages happen. `response_completed` contains the committed answer and citations, or `request_failed` contains a sanitized error. A duplicate idempotency key returns `request_replayed` with existing status. SSE comments keep idle connections open while model work runs. The interface receives execution progress and a complete validated answer. Raw provider JSON and intermediate model tokens stay server-side.
+
+Keyword and hybrid profiles add `lexical_retrieval_completed` when the lexical branch runs. Hybrid profiles can also emit `semantic_retrieval_completed` and `rank_fusion_completed`. The reranked profile adds `reranking_started` and `reranking_completed` when the fused pool contains passages. A reranker failure ends the request with a sanitized error and leaves its conversation entry available for inspection.
 
 The question commits before generation. Database transactions close during inference and external calls. Each conversation allows one active question and replays duplicate requests without another provider call. The server cancels work when the stream disconnects and expires interrupted runs when the conversation is next read or used. Source changes and membership are checked again before publication. The browser displays model text as escaped paragraphs with limited emphasis and keeps cited excerpts as plain text.
 

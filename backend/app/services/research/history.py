@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from json import dumps
@@ -10,10 +11,10 @@ from app.core.exceptions import ApplicationError
 from app.core.permissions import Permission
 from app.models.chunks import DocumentChunk
 from app.models.documents import Document, StorageStatus
-from app.models.embeddings import EmbeddingSet
 from app.models.research import Candidate, Citation, Conversation, Message, RetrievalRun
 from app.models.workspaces import User
 from app.services.research.generation import PROMPT_VERSION, Answer, Context
+from app.services.research.hybrid import Ranking, RetrievalResult
 from app.services.research.retrieval import (
     QuestionRequest,
     RetrievalConfig,
@@ -33,6 +34,13 @@ FAILURES = {
     "embedding_busy": "Local query embedding is busy. Try again.",
     "embedding_timeout": "Local query embedding timed out.",
     "embedding_unavailable": "Local query embedding is unavailable.",
+    "semantic_retrieval_unavailable": "Semantic search is unavailable.",
+    "lexical_retrieval_unavailable": "Keyword search is unavailable.",
+    "reranker_busy": "The local reranker is busy. Try again.",
+    "reranker_timeout": "Local reranking timed out.",
+    "reranker_input_limit": "The full query and passages exceed the reranker limits.",
+    "reranker_unavailable": "Install the pinned local reranker model to use this profile.",
+    "reranking_failed": "Local reranking could not score the passages.",
     "question_too_long": "The question exceeds the local model input limit.",
     "scope_not_found": "One or more selected documents were not found.",
     "scope_not_indexed": "Some selected documents have not finished the requested indexing.",
@@ -101,9 +109,11 @@ def start(
     with db.begin():
         thread = owner(db, workspace, user, conversation, write=True)
         expire(db, conversation)
-        request_hash = sha256(
-            dumps(body.model_dump(mode="json"), sort_keys=True).encode()
-        ).hexdigest()
+        request = body.model_dump(mode="json")
+        if body.retrieval_strategy is None:
+            # Preserve idempotent replay of pre-hybrid requests.
+            request.pop("retrieval_strategy")
+        request_hash = sha256(dumps(request, sort_keys=True).encode()).hexdigest()
         duplicate = db.scalar(
             select(RetrievalRun).where(
                 RetrievalRun.conversation_id == conversation,
@@ -148,7 +158,7 @@ def start(
             request_id=body.request_id,
             request_hash=request_hash,
             status="pending",
-            configuration=config.model_dump(mode="json"),
+            configuration=config.record(),
             configuration_hash=config.fingerprint,
             requested_scope={
                 "type": body.scope,
@@ -199,13 +209,7 @@ def lock_sources(db: Session, workspace: UUID, config: RetrievalConfig, ids: lis
         raise ApplicationError(409, "source_unavailable", FAILURES["source_unavailable"])
     if referenced:
         eligible = eligible_sets(workspace, config, list(referenced)).subquery()
-        current = set(
-            db.execute(
-                select(eligible.c.document_id, EmbeddingSet.chunk_set_id)
-                .select_from(eligible)
-                .join(EmbeddingSet, EmbeddingSet.id == eligible.c.set_id)
-            ).all()
-        )
+        current = set(db.execute(select(eligible.c.document_id, eligible.c.chunk_set_id)).all())
         if not set(pairs) <= current:
             raise ApplicationError(409, "source_unavailable", FAILURES["source_unavailable"])
 
@@ -218,12 +222,13 @@ def stage(
     config: RetrievalConfig,
     ids: list[UUID],
     context: Context,
+    result: RetrievalResult,
     metrics: dict,
     profile: dict | None,
 ):
     with db.begin():
         require_access(db, workspace, user, Permission.RESEARCH_QUERY, write=True)
-        pairs = [(item.source.document_id, item.source.chunk_set_id) for item in context.selections]
+        pairs = [(item.source.document_id, item.source.chunk_set_id) for item in result.candidates]
         lock_sources(db, workspace, config, ids, pairs)
         row = run_for(db, workspace, user, run_id, lock=True)
         ongoing(row)
@@ -231,23 +236,32 @@ def stage(
         row.llm_profile = profile
         row.prompt_version = PROMPT_VERSION
         row.status = "generating"
-        db.add_all(
-            [
+        selections = {item.source.chunk_id: item for item in context.selections}
+        for rank, item in enumerate(result.candidates, 1):
+            selection = selections.get(item.source.chunk_id)
+            reason = "outside_final_top_k"
+            if (
+                config.pipeline
+                and config.pipeline.fusion_candidate_k
+                and item.ranking.fusion_rank
+                and item.ranking.fusion_rank > config.pipeline.fusion_candidate_k
+            ):
+                reason = "outside_fusion_pool"
+            db.add(
                 Candidate(
                     run_id=run_id,
                     workspace_id=workspace,
-                    rank=item.source.rank,
+                    rank=rank,
                     document_id=item.source.document_id,
                     parsed_document_id=item.source.parsed_document_id,
                     chunk_set_id=item.source.chunk_set_id,
                     chunk_id=item.source.chunk_id,
                     distance=item.source.distance,
-                    evidence_id=item.evidence_id,
-                    exclusion_reason=item.exclusion_reason,
+                    ranking=asdict(item.ranking),
+                    evidence_id=selection.evidence_id if selection else None,
+                    exclusion_reason=selection.exclusion_reason if selection else reason,
                 )
-                for item in context.selections
-            ]
-        )
+            )
 
 
 def finish(
@@ -367,7 +381,7 @@ def sources(db: Session, row: RetrievalRun, *, citations=False):
             "evidence_id": candidate.evidence_id,
             "rank": candidate.rank,
             "cosine_distance": candidate.distance,
-            "cosine_similarity": 1 - candidate.distance,
+            "cosine_similarity": 1 - candidate.distance if candidate.distance is not None else None,
             "page_start": chunk.page_start,
             "page_end": chunk.page_end,
             "section_path": chunk.section_path,
@@ -378,6 +392,13 @@ def sources(db: Session, row: RetrievalRun, *, citations=False):
         if citations:
             item["text"] = chunk.text
             item["source_segments"] = chunk.source_segments
+        else:
+            ranking = candidate.ranking or asdict(
+                Ranking(semantic_rank=candidate.rank, final_rank=candidate.rank)
+            )
+            item.update(ranking)
+            item["semantic_score"] = item["cosine_similarity"]
+            item["selected_for_context"] = candidate.evidence_id is not None
         result.append(item)
     return result
 

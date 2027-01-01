@@ -67,6 +67,8 @@ The routes sit under `/api/v1/workspaces/{workspace_id}/documents/{document_id}`
 
 ## Verification and measurements
 
+Hybrid search uses the same embedding revision and completed chunk-set eligibility rules as semantic search. The local cross-encoder has its own weights and native query-passage input budget. Both models use `EMBEDDING_CPU_THREADS` in the API process. [Hybrid retrieval](hybrid-retrieval.md) · [Local reranking](reranking.md)
+
 Ordinary CI provisions the native tokenizer and uses a deterministic fake provider for infrastructure tests. The separately marked BGE integration test uses real PostgreSQL, Redis, MinIO and Celery. It verifies norms, vector lineage, scoped cache reuse, and the cosine ordering of related and unrelated example passages.
 
 ```bash

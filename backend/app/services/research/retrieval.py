@@ -19,9 +19,11 @@ from app.models.chunks import ChunkSet, ChunkStatus, DocumentChunk
 from app.models.documents import Document, StorageStatus
 from app.models.embeddings import ChunkEmbedding, EmbeddingSet
 from app.models.ingestion import ParsedDocument
+from app.reranking.assets import INPUT_POLICY, MODEL, REVISION
 from app.services.chunking.jobs import native_defaults
 
 Mode = Literal["exact", "approximate"]
+RetrievalStrategy = Literal["semantic", "lexical", "hybrid", "hybrid_reranked"]
 
 
 class SearchRequest(BaseModel):
@@ -32,6 +34,7 @@ class SearchRequest(BaseModel):
     document_ids: list[UUID] = Field(default_factory=list, max_length=50)
     mode: Mode | None = None
     strategy: Strategy | None = None
+    retrieval_strategy: RetrievalStrategy | None = None
     top_k: int | None = Field(default=None, ge=1, le=30)
 
     @model_validator(mode="after")
@@ -49,6 +52,25 @@ class QuestionRequest(SearchRequest):
     request_id: UUID
 
 
+class PipelineConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    strategy: Literal["lexical", "hybrid", "hybrid_reranked"]
+    lexical_language: Literal["pg_catalog.english"] = "pg_catalog.english"
+    lexical_query_policy: Literal["nfkc-english-or-v1"] = "nfkc-english-or-v1"
+    lexical_max_terms: Literal[32] = 32
+    lexical_ranking: Literal["ts_rank_cd/0"] = "ts_rank_cd/0"
+    lexical_candidate_k: int
+    semantic_candidate_k: int | None = None
+    fusion_candidate_k: int | None = None
+    rrf_k: int | None = None
+    reranker_model: Literal[MODEL] | None = None
+    reranker_revision: Literal[REVISION] | None = None
+    reranker_input_policy: Literal[INPUT_POLICY] | None = None
+    reranker_max_windows: int | None = None
+    reranker_max_pairs: int | None = None
+
+
 class RetrievalConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -61,6 +83,7 @@ class RetrievalConfig(BaseModel):
     max_question_length: int = Field(ge=32, le=4000)
     ef_search: int = Field(ge=1, le=1000)
     version: Literal[1] = 1
+    pipeline: PipelineConfig | None = None
 
     @model_validator(mode="after")
     def verify_profile(self):
@@ -70,7 +93,14 @@ class RetrievalConfig(BaseModel):
 
     @property
     def fingerprint(self):
-        return sha256(dumps(self.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
+        return sha256(dumps(self.record(), sort_keys=True).encode()).hexdigest()
+
+    def record(self) -> dict:
+        return self.model_dump(mode="json", exclude_none=True)
+
+    @property
+    def retrieval_strategy(self) -> RetrievalStrategy:
+        return self.pipeline.strategy if self.pipeline else "semantic"
 
 
 def configure(settings: Settings, request: SearchRequest) -> RetrievalConfig:
@@ -80,8 +110,36 @@ def configure(settings: Settings, request: SearchRequest) -> RetrievalConfig:
     if top_k > settings.retrieval_max_top_k:
         raise ApplicationError(422, "top_k_too_high", "Top-K exceeds the configured maximum.")
     strategy = request.strategy or settings.retrieval_default_strategy
+    profile = request.retrieval_strategy or settings.retrieval_default_profile
+    pipeline = None
+    if profile == "lexical":
+        if request.mode == "approximate":
+            raise ApplicationError(
+                422, "invalid_retrieval_profile", "Keyword search uses no vector index."
+            )
+        pipeline = PipelineConfig(strategy=profile, lexical_candidate_k=top_k)
+    elif profile != "semantic":
+        if request.top_k is None:
+            top_k = min(top_k, settings.retrieval_fusion_candidate_k)
+        if top_k > settings.retrieval_fusion_candidate_k:
+            raise ApplicationError(
+                422, "top_k_too_high", "Top-K exceeds the configured fusion pool."
+            )
+        reranked = profile == "hybrid_reranked"
+        pipeline = PipelineConfig(
+            strategy=profile,
+            lexical_candidate_k=settings.retrieval_lexical_candidate_k,
+            semantic_candidate_k=settings.retrieval_semantic_candidate_k,
+            fusion_candidate_k=settings.retrieval_fusion_candidate_k,
+            rrf_k=settings.retrieval_rrf_k,
+            reranker_model=MODEL if reranked else None,
+            reranker_revision=REVISION if reranked else None,
+            reranker_input_policy=INPUT_POLICY if reranked else None,
+            reranker_max_windows=settings.reranker_max_windows_per_candidate if reranked else None,
+            reranker_max_pairs=settings.reranker_max_total_pairs if reranked else None,
+        )
     return RetrievalConfig(
-        mode=request.mode or settings.retrieval_default_mode,
+        mode="exact" if profile == "lexical" else request.mode or settings.retrieval_default_mode,
         strategy=strategy,
         chunk_configuration_hash=native_defaults(settings, strategy).fingerprint,
         embedding_profile_id=BGE.id,
@@ -89,6 +147,7 @@ def configure(settings: Settings, request: SearchRequest) -> RetrievalConfig:
         context_token_budget=settings.retrieval_context_token_budget,
         max_question_length=settings.retrieval_max_question_length,
         ef_search=settings.retrieval_hnsw_ef_search,
+        pipeline=pipeline,
     )
 
 
@@ -108,18 +167,19 @@ class Source:
     section_path: list[str]
     source_segments: list[dict]
     mapping_quality: str
-    distance: float
+    distance: float | None
     rank: int
 
     @property
-    def similarity(self) -> float:
-        return 1.0 - self.distance
+    def similarity(self) -> float | None:
+        return None if self.distance is None else 1.0 - self.distance
 
 
 def eligible_sets(workspace: UUID, config: RetrievalConfig, ids: list[UUID]):
     statement = (
         select(
             EmbeddingSet.id.label("set_id"),
+            ChunkSet.id.label("chunk_set_id"),
             Document.id.label("document_id"),
             EmbeddingSet.expected_chunk_count.label("chunk_count"),
         )
@@ -183,12 +243,20 @@ def scope_counts(db: Session, workspace: UUID, config: RetrievalConfig, ids: lis
     return int(indexed), int(total - indexed), int(chunks)
 
 
-def order_query(workspace: UUID, config: RetrievalConfig, ids: list[UUID], *, approximate: bool):
+def order_query(
+    workspace: UUID,
+    config: RetrievalConfig,
+    ids: list[UUID],
+    *,
+    approximate: bool,
+    candidate_k: int | None = None,
+):
     # The exact CTE materializes every eligible distance before its outer top-N sort.
     # ANN keeps the pgvector operator directly in ORDER BY for the first top-N scan.
     vector = bindparam("query_vector", type_=VECTOR(BGE.dimensions))
     distance = ChunkEmbedding.embedding.cosine_distance(vector).label("distance")
     eligible = eligible_sets(workspace, config, ids).subquery()
+    limit = candidate_k or config.top_k
     candidates = select(
         ChunkEmbedding.chunk_id,
         ChunkEmbedding.chunk_set_id,
@@ -199,11 +267,9 @@ def order_query(workspace: UUID, config: RetrievalConfig, ids: list[UUID], *, ap
         ChunkEmbedding.embedding_set_id.in_(select(eligible.c.set_id)),
     )
     if approximate:
-        candidates = candidates.order_by(distance).limit(config.top_k)
+        candidates = candidates.order_by(distance).limit(limit)
     ranked = candidates.cte("distances").prefix_with("MATERIALIZED", dialect="postgresql")
-    best = (
-        select(ranked).order_by(ranked.c.distance, ranked.c.chunk_id).limit(config.top_k).subquery()
-    )
+    best = select(ranked).order_by(ranked.c.distance, ranked.c.chunk_id).limit(limit).subquery()
     return (
         select(DocumentChunk, ChunkSet, ParsedDocument, Document, best.c.distance)
         .select_from(best)
@@ -233,11 +299,21 @@ def index_plan(db: Session, statement, vector: list[float]) -> bool:
 
 
 def retrieve(
-    db: Session, workspace: UUID, config: RetrievalConfig, ids: list[UUID], vector: list[float]
+    db: Session,
+    workspace: UUID,
+    config: RetrievalConfig,
+    ids: list[UUID],
+    vector: list[float],
+    *,
+    candidate_k: int | None = None,
+    counts: tuple[int, int, int] | None = None,
 ):
     started = perf_counter()
     vector = unit_vector(vector)
-    indexed, excluded, count = scope_counts(db, workspace, config, ids)
+    indexed, excluded, count = (
+        counts if counts is not None else scope_counts(db, workspace, config, ids)
+    )
+    limit = candidate_k or config.top_k
     metrics = {
         "eligible_documents": indexed,
         "excluded_documents": excluded,
@@ -253,10 +329,10 @@ def retrieve(
             db.execute(select(func.set_config("hnsw.iterative_scan", "strict_order", True)))
             db.execute(text("SET LOCAL enable_sort = off"))
             db.execute(text("SET LOCAL enable_seqscan = off"))
-            ann = order_query(workspace, config, ids, approximate=True)
+            ann = order_query(workspace, config, ids, approximate=True, candidate_k=limit)
             if index_plan(db, ann, vector):
                 records = db.execute(ann, {"query_vector": vector}).all()
-                if len(records) >= min(config.top_k, count):
+                if len(records) >= min(limit, count):
                     metrics["actual_mode"] = "approximate"
                 else:
                     metrics["fallback_reason"] = "underfilled"
@@ -265,29 +341,35 @@ def retrieve(
             db.execute(text("SET LOCAL enable_sort = on"))
             db.execute(text("SET LOCAL enable_seqscan = on"))
         if metrics["actual_mode"] == "exact":
-            exact = order_query(workspace, config, ids, approximate=False)
+            exact = order_query(workspace, config, ids, approximate=False, candidate_k=limit)
             records = db.execute(exact, {"query_vector": vector}).all()
     chunks = [
-        Source(
-            chunk.id,
-            document.id,
-            document.name,
-            parsed.id,
-            chunk_set.id,
-            parsed.parser_name,
-            parsed.parser_version,
-            chunk.text,
-            chunk.token_count,
-            chunk.page_start,
-            chunk.page_end,
-            chunk.section_path,
-            chunk.source_segments,
-            chunk.mapping_quality,
-            min(2.0, max(0.0, float(distance))),
-            rank,
+        source_from_row(
+            chunk, chunk_set, parsed, document, rank, min(2.0, max(0.0, float(distance)))
         )
         for rank, (chunk, chunk_set, parsed, document, distance) in enumerate(records, 1)
     ]
     metrics["retrieval_ms"] = round((perf_counter() - started) * 1000, 2)
     metrics["candidate_count"] = len(chunks)
     return chunks, metrics
+
+
+def source_from_row(chunk, chunk_set, parsed, document, rank: int, distance: float | None):
+    return Source(
+        chunk.id,
+        document.id,
+        document.name,
+        parsed.id,
+        chunk_set.id,
+        parsed.parser_name,
+        parsed.parser_version,
+        chunk.text,
+        chunk.token_count,
+        chunk.page_start,
+        chunk.page_end,
+        chunk.section_path,
+        chunk.source_segments,
+        chunk.mapping_quality,
+        distance,
+        rank,
+    )

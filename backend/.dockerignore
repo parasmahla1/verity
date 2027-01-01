@@ -8,3 +8,4 @@ tests
 .tokenizer
 
 .embedding
+.reranker

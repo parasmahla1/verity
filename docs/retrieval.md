@@ -1,4 +1,4 @@
-# Semantic retrieval
+# Research retrieval
 
 Research uses the same pinned local BGE embedding profile as document indexing. Queries use the profile's query instruction and native tokenizer, including special tokens. Oversized questions are rejected before inference. A single bounded executor lazily loads and reuses the model in each API process. The first query includes model loading. `RETRIEVAL_EMBEDDING_TIMEOUT_SECONDS` defaults to 45 seconds, and the executor keeps its slot until timed-out work actually stops. [Embedding configuration](embeddings.md)
 
@@ -24,11 +24,11 @@ All routes require authentication and current workspace membership. The followin
 | `POST /conversations/{id}/messages` | Save a question and stream real execution stages |
 | `GET /retrieval-runs/{id}` | Owner-only retrieval trace |
 
-Search accepts `question`, `scope` (`workspace` or `selected_documents`), `document_ids`, `mode` (`exact` or `approximate`), `strategy` (`fixed` or `structure`), and `top_k`. Conversation questions additionally require a client-generated UUID `request_id`. The browser uses a same-origin authenticated proxy and keeps private caches in memory scoped to identity and workspace. Raw vectors are omitted from responses.
+Search accepts `question`, `scope` (`workspace` or `selected_documents`), `document_ids`, `mode` (`exact` or `approximate`), `strategy` (`fixed` or `structure`), `top_k`, and optional `retrieval_strategy` (`semantic`, `lexical`, `hybrid`, or `hybrid_reranked`). `mode` chooses the vector algorithm. Keyword-only requests omit it. Conversation questions additionally require a client-generated UUID `request_id`. The browser uses a same-origin authenticated proxy and keeps private caches in memory scoped to identity and workspace. Raw vectors are omitted from responses. [Hybrid profiles and configuration](hybrid-retrieval.md)
 
 ## Traces and source lifecycle
 
-Migration `0007_research` creates conversations, messages, runs, candidates and citations. It preserves existing indexes and document versions. Composite foreign keys bind each candidate to the workspace, parsed snapshot, and chunk set used. Traces record candidate ranks, source inclusion and exclusion, citations, execution timings, and usage reported by the provider when available. Historical evidence is read from the referenced chunk while it exists. Traces do not store duplicate excerpts.
+Migration `0007_research` creates conversations, messages, runs, candidates and citations. Migration `0008_hybrid` adds searchable chunk text and nullable component rankings. Composite foreign keys bind each candidate to the workspace, parsed snapshot, and chunk set used. Traces record branch and final ranks, source inclusion and exclusion, citations, timings, and provider usage when available. Historical semantic ranks and scores remain accessible. Historical evidence is read from the referenced chunk while it exists.
 
 An original parsed version remains eligible until a replacement commits. Successful reprocessing or the start of source deletion invalidates all runs that referenced that source, deletes their generated answers and candidate references, and retains the user's questions and non-content run status. Publication rechecks workspace access and source eligibility after generation. Workspace deletion cascades conversations once existing document cleanup rules are met. [Authorization](authorization.md)
 

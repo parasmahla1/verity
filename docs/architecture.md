@@ -48,17 +48,15 @@ The upload transaction records a pending ingestion job alongside successful stor
 
 Each parse publication creates durable work for both default chunking strategies. Chunk workers read the same canonical parsed snapshot, produce text with source segments, and commit each complete chunk set independently. PostgreSQL cascades obsolete sets when a replacement parse commits. The embedding worker consumes complete BGE-native chunk sets, validates model input, and commits workspace-scoped vectors atomically. [Embedding architecture and storage](embeddings.md) [Chunking and configuration](chunking.md)
 
-## Semantic retrieval and generation
+## Research retrieval and generation
 
-The API embeds each question using the pinned local BGE profile. The retrieval repository constrains eligible vectors by workspace, active document version and configuration before ranking. Private conversations store question and run state, and citation references resolve through the selected version. The API sends only the current question and selected evidence to Gemini. Use the bearer-authenticated same-origin proxy for SSE. [Retrieval](retrieval.md) · [Generation](generation.md)
+The API defaults to local BGE and exact cosine search. PostgreSQL also ranks chunk text with its English full-text dictionary and a GIN index. Both search branches read from the same eligible corpus snapshot. Hybrid search combines rank positions with Reciprocal Rank Fusion. The optional local BGE cross-encoder scores the fused pool before the API selects evidence for generation. The API releases database transactions during model inference and verifies current access and source versions before saving or publishing evidence. Private conversations and the bearer-authenticated SSE proxy retain the existing request lifecycle. [Retrieval](retrieval.md) · [Hybrid search](hybrid-retrieval.md) · [Generation](generation.md)
 
-## Planned retrieval and grounding
+## Planned grounding and comparison
 
-1. Resolve workspace permissions and narrow the query to the authorized collection and document versions.
-2. Run keyword and semantic retrieval over that scope, fuse the rankings using Reciprocal Rank Fusion, and rerank a bounded candidate set with a cross-encoder.
-3. Assemble evidence from passages with stable identifiers and locations. Preserve competing evidence during comparison.
-4. Generate claims tied to cited passages and verify claim-level support against that evidence. Abstain explicitly when evidence is insufficient.
-5. Return provenance that can drive PDF highlighting, and capture stage timings and retrieval diagnostics under an explicit telemetry policy.
+1. Preserve competing evidence across source versions during comparison.
+2. Verify each generated claim against the cited evidence and calibrate abstention when evidence is insufficient.
+3. Use existing source geometry to highlight evidence in the PDF viewer.
 
 ## Decisions and trade-offs
 

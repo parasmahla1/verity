@@ -8,7 +8,12 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RetrievalTrace } from "@/components/research/trace";
 import { Button, Feedback, primary } from "@/components/workspaces/forms";
 import { ApiHttpError } from "@/lib/api-client";
-import { streamQuestion, type Turn } from "@/lib/research";
+import {
+  retrievalProfiles,
+  streamQuestion,
+  type RetrievalProfile,
+  type Turn,
+} from "@/lib/research";
 import { keys, workspaceApi } from "@/lib/workspaces";
 
 type Conversation = { id: string; title: string };
@@ -18,6 +23,8 @@ type ScopeDocument = { id: string; name: string; indexed: boolean };
 type Choices = Page<ScopeDocument> & {
   max_question_length: number;
   max_top_k: number;
+  max_hybrid_top_k?: number;
+  default_retrieval_profile?: RetrievalProfile;
   generation_enabled: boolean;
 };
 const field = "rounded-md border bg-background px-2 py-1";
@@ -25,6 +32,11 @@ const stages: Record<string, string> = {
   request_started: "Question saved",
   retrieval_started: "Searching indexed sources…",
   retrieval_completed: "Sources retrieved",
+  semantic_retrieval_completed: "Semantic search complete",
+  lexical_retrieval_completed: "Keyword search complete",
+  rank_fusion_completed: "Search rankings combined",
+  reranking_started: "Reranking passages locally…",
+  reranking_completed: "Passages reranked",
   context_prepared: "Evidence prepared",
   generation_started: "Generating an answer…",
 };
@@ -158,6 +170,7 @@ function ConversationView({
   const [name, setName] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [strategy, setStrategy] = useState<"fixed" | "structure">("fixed");
+  const [profileChoice, setProfile] = useState<RetrievalProfile | null>(null);
   const [mode, setMode] = useState("exact");
   const [scope, setScope] = useState("workspace");
   const [selected, setSelected] = useState<string[]>([]);
@@ -211,9 +224,18 @@ function ConversationView({
   });
 
   const limit = documents.data?.max_question_length ?? 2000;
+  const profile =
+    profileChoice ?? documents.data?.default_retrieval_profile ?? "semantic";
+  const topLimit = profile.startsWith("hybrid")
+    ? (documents.data?.max_hybrid_top_k ?? 20)
+    : (documents.data?.max_top_k ?? 30);
   const questionReady =
     !!question.trim() &&
     question.trim().length <= limit &&
+    (!topK ||
+      (Number(topK) >= 1 &&
+        Number(topK) <= topLimit &&
+        Number.isInteger(Number(topK)))) &&
     (scope === "workspace" || selected.length > 0);
   const otherActive = history.data?.items.some((turn) =>
     ["pending", "retrieving", "generating"].includes(turn.status),
@@ -242,7 +264,8 @@ function ConversationView({
         {
           request_id: crypto.randomUUID(),
           question: text,
-          mode,
+          ...(profile === "lexical" ? {} : { mode }),
+          ...(profileChoice ? { retrieval_strategy: profileChoice } : {}),
           strategy,
           scope,
           document_ids: scope === "workspace" ? [] : selected,
@@ -441,47 +464,70 @@ function ConversationView({
               <option value="selected_documents">Selected documents</option>
             </select>
           </label>
-          <label className="space-y-1">
-            Strategy
-            <select
-              className={`${field} ml-2`}
-              value={strategy}
-              onChange={(e) => {
-                setStrategy(
-                  e.target.value === "structure" ? "structure" : "fixed",
-                );
-                setSelected([]);
-                setDocPage(1);
-              }}
-            >
-              <option value="fixed">Fixed-size</option>
-              <option value="structure">Structure-aware</option>
-            </select>
-          </label>
-          <label className="space-y-1">
-            Mode
-            <select
-              className={`${field} ml-2`}
-              value={mode}
-              onChange={(e) => setMode(e.target.value)}
-            >
-              <option value="exact">Exact</option>
-              <option value="approximate">HNSW</option>
-            </select>
-          </label>
-          <label className="space-y-1">
-            Top-K
-            <input
-              type="number"
-              min={1}
-              max={documents.data?.max_top_k ?? 30}
-              className={`${field} ml-2 w-20`}
-              value={topK}
-              onChange={(e) => setTopK(e.target.value)}
-              placeholder="8"
-            />
-          </label>
         </div>
+        <details className="space-y-3 text-sm">
+          <summary className="cursor-pointer">Search options</summary>
+          <div className="flex flex-wrap gap-3">
+            <label className="space-y-1">
+              Retrieval profile
+              <select
+                className={`${field} ml-2`}
+                value={profile}
+                onChange={(event) =>
+                  setProfile(event.target.value as RetrievalProfile)
+                }
+              >
+                {Object.entries(retrievalProfiles).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              Chunking
+              <select
+                className={`${field} ml-2`}
+                value={strategy}
+                onChange={(e) => {
+                  setStrategy(
+                    e.target.value === "structure" ? "structure" : "fixed",
+                  );
+                  setSelected([]);
+                  setDocPage(1);
+                }}
+              >
+                <option value="fixed">Fixed-size</option>
+                <option value="structure">Structure-aware</option>
+              </select>
+            </label>
+            {profile !== "lexical" && (
+              <label className="space-y-1">
+                Vector algorithm
+                <select
+                  className={`${field} ml-2`}
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value)}
+                >
+                  <option value="exact">Exact</option>
+                  <option value="approximate">HNSW</option>
+                </select>
+              </label>
+            )}
+            <label className="space-y-1">
+              Top-K
+              <input
+                type="number"
+                min={1}
+                max={topLimit}
+                className={`${field} ml-2 w-20`}
+                value={topK}
+                onChange={(e) => setTopK(e.target.value)}
+                placeholder="8"
+              />
+            </label>
+          </div>
+        </details>
         {scope === "selected_documents" && (
           <fieldset className="space-y-1 rounded-md border p-3 text-sm">
             <legend>Documents ({selected.length} selected)</legend>

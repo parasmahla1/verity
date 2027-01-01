@@ -11,18 +11,22 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ResearchAssistant } from "@/components/research/assistant";
 
-const { workspaceApi, streamQuestion } = vi.hoisted(() => ({
+const { workspaceApi, streamQuestion, auth } = vi.hoisted(() => ({
   workspaceApi: vi.fn(),
   streamQuestion: vi.fn(),
+  auth: { userId: "private-user" },
 }));
 vi.mock("@clerk/nextjs", () => ({
-  useAuth: () => ({ userId: "private-user" }),
+  useAuth: () => auth,
 }));
 vi.mock("@/lib/workspaces", async (original) => ({
   ...(await original<typeof import("@/lib/workspaces")>()),
   workspaceApi,
 }));
-vi.mock("@/lib/research", () => ({ streamQuestion }));
+vi.mock("@/lib/research", async (original) => ({
+  ...(await original<typeof import("@/lib/research")>()),
+  streamQuestion,
+}));
 
 const first = "workspace-1";
 const second = "workspace-2";
@@ -38,7 +42,10 @@ function setup(options: { empty?: boolean; forbidden?: boolean } = {}) {
         throw new Error("Denied");
       if (path.endsWith("/conversations") && method === "POST") return thread;
       if (path.includes("/conversations?"))
-        return { items: options.empty ? [] : [thread] };
+        return {
+          items:
+            options.empty || auth.userId !== "private-user" ? [] : [thread],
+        };
       if (path.includes("/research/documents"))
         return {
           items: [
@@ -80,15 +87,25 @@ function setup(options: { empty?: boolean; forbidden?: boolean } = {}) {
         };
       if (path.includes("/retrieval-runs/"))
         return {
-          configuration: { mode: "exact", strategy: "fixed", top_k: 8 },
+          configuration: { mode: "approximate", strategy: "fixed", top_k: 8 },
           scope: { type: "selected_documents", document_ids: ["indexed-doc"] },
-          metrics: { total_ms: 12, candidate_count: 1, context_count: 1 },
+          metrics: {
+            total_ms: 12,
+            candidate_count: 1,
+            context_count: 1,
+            actual_mode: "exact",
+            fallback_reason: "planner",
+          },
           llm: { model: "gemini" },
           candidates: [
             {
               rank: 1,
               document_name: "Research.pdf",
               cosine_similarity: 0.8,
+              semantic_rank: 2,
+              lexical_rank: 1,
+              fusion_rank: 1,
+              final_rank: 1,
               evidence_id: "E1",
               cited: true,
             },
@@ -124,12 +141,35 @@ function setup(options: { empty?: boolean; forbidden?: boolean } = {}) {
           <ResearchAssistant workspaceId={second} />
         </QueryClientProvider>,
       ),
+    switchUser: () => {
+      auth.userId = "another-user";
+      view.rerender(
+        <QueryClientProvider client={cache}>
+          <ResearchAssistant workspaceId={first} />
+        </QueryClientProvider>,
+      );
+    },
   };
 }
 
 beforeEach(() => {
+  auth.userId = "private-user";
   workspaceApi.mockReset();
   streamQuestion.mockReset();
+});
+
+it("reloads conversation history when the authenticated identity changes", async () => {
+  const app = setup();
+  fireEvent.click(await screen.findByRole("button", { name: thread.title }));
+  expect(await screen.findByLabelText("Question")).toBeTruthy();
+  app.switchUser();
+  await waitFor(() =>
+    expect(
+      app.calls.filter((path) => path.includes("/conversations?")).length,
+    ).toBe(2),
+  );
+  expect(screen.queryByRole("button", { name: thread.title })).toBeNull();
+  expect(screen.queryByLabelText("Question")).toBeNull();
 });
 afterEach(cleanup);
 
@@ -172,13 +212,62 @@ it("streams a scoped question once, then shows safe cited passages and retrieval
   fireEvent.click(screen.getByText(/\[E1\] Research.pdf/));
   expect(screen.getByText("The basin lost 18 mL.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Show retrieval trace" }));
-  expect(await screen.findByText(/cosine similarity 0.800/)).toBeTruthy();
+  expect(await screen.findByText(/Semantic #2 · cosine 0.800/)).toBeTruthy();
+  expect(screen.getByText(/Keyword #1/)).toBeTruthy();
+  expect(screen.getByText(/Reranker #—/)).toBeTruthy();
+  expect(screen.getByText(/Final #1/)).toBeTruthy();
+  expect(
+    screen.getByText(/requested approximate, fallback planner/),
+  ).toBeTruthy();
   app.switchWorkspace();
   await waitFor(() =>
     expect(app.calls.some((path) => path.includes(second))).toBe(true),
   );
   expect(screen.queryByText("Eighteen")).toBeNull();
 });
+
+it.each(["semantic", "lexical", "hybrid", "hybrid_reranked"])(
+  "submits the %s profile and renders new stream events",
+  async (profile) => {
+    setup();
+    let notify: (event: string, value: unknown) => void = () => {};
+    let finish: () => void = () => {};
+    streamQuestion.mockImplementation(
+      async (_path, _body, _signal, receive) => {
+        notify = receive;
+        await new Promise<void>((done) => {
+          finish = done;
+        });
+      },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: thread.title }));
+    fireEvent.click(screen.getByText("Search options"));
+    fireEvent.change(screen.getByLabelText("Retrieval profile"), {
+      target: { value: profile },
+    });
+    fireEvent.change(screen.getByLabelText("Question"), {
+      target: { value: "How much?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask question" }));
+    expect(streamQuestion.mock.calls[0][1].retrieval_strategy).toBe(profile);
+    expect(streamQuestion.mock.calls[0][1].mode).toBe(
+      profile === "lexical" ? undefined : "exact",
+    );
+    act(() => notify("rank_fusion_completed", {}));
+    expect(screen.getByText("Search rankings combined")).toBeTruthy();
+    act(() => notify("reranking_started", {}));
+    expect(screen.getByText("Reranking passages locally…")).toBeTruthy();
+    await act(async () => {
+      notify("request_failed", {
+        message: "Install the pinned local reranker model to use this profile.",
+      });
+      finish();
+    });
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /Install the pinned local reranker/,
+    );
+  },
+);
 
 it("reports provider failures and submits workspace scope by default", async () => {
   setup();

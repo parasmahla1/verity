@@ -102,8 +102,64 @@ def postgres():
                     legacy,
                 )
                 conn.commit()
+                command.upgrade(alembic, "0007_research")
+                legacy.update(chunk=uuid4(), conversation=uuid4(), run=uuid4(), request_id=uuid4())
+                conn.execute(
+                    text("""
+                        INSERT INTO document_chunks (id, chunk_set_id, ordinal, text, token_count,
+                            character_count, page_numbers, section_path, element_types,
+                                source_segments, mapping_quality, content_hash, details, created_at)
+                        VALUES (:chunk, :chunk_set, 1, 'Legacy calibration', 3, 18,
+                                '[]', '[]', '[]', '[]', 'unavailable', :hash, '{}', now())
+                    """),
+                    legacy,
+                )
+                conn.execute(
+                    text("""
+                        INSERT INTO conversations (id, workspace_id, created_by, title)
+                        VALUES (:conversation, :workspace, :user, 'Legacy research')
+                    """),
+                    legacy,
+                )
+                conn.execute(
+                    text("""
+                        INSERT INTO retrieval_runs (id, workspace_id, conversation_id, created_by,
+                            request_id, request_hash, status, configuration, configuration_hash,
+                            requested_scope, metrics, expires_at)
+                        VALUES (:run, :workspace, :conversation, :user, :request_id, :hash,
+                            'completed', '{"mode":"exact"}', :hash, '{}', '{}', now())
+                    """),
+                    legacy,
+                )
+                conn.execute(
+                    text("""
+                        INSERT INTO retrieval_candidates (run_id, rank, workspace_id, document_id,
+                            parsed_document_id, chunk_set_id, chunk_id, distance, evidence_id)
+                        VALUES (:run, 1, :workspace, :id, :parsed, :chunk_set, :chunk, 0.25, 'E1')
+                    """),
+                    legacy,
+                )
+                conn.commit()
                 command.upgrade(alembic, "head")
                 command.check(alembic)
+                assert conn.scalar(
+                    text(
+                        "SELECT search_vector @@ plainto_tsquery('english', 'calibrating') "
+                        "FROM document_chunks"
+                    )
+                )
+                definition = conn.scalar(
+                    text("SELECT pg_get_indexdef('ix_document_chunks_search_vector'::regclass)")
+                )
+                assert "USING gin (search_vector)" in definition
+                historical = conn.execute(
+                    text(
+                        "SELECT rank, distance, ranking FROM retrieval_candidates "
+                        "WHERE run_id = :run"
+                    ),
+                    legacy,
+                ).one()
+                assert tuple(historical) == (1, 0.25, None)
                 assert conn.scalar(text("SELECT '[1,2,3]'::vector::text")) == "[1,2,3]"
                 assert conn.execute(
                     text("""

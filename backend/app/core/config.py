@@ -96,6 +96,9 @@ class Settings(BaseSettings):
 
     retrieval_default_mode: Literal["exact", "approximate"] = "exact"
     retrieval_default_strategy: Literal["fixed", "structure"] = "fixed"
+    retrieval_default_profile: Literal["semantic", "lexical", "hybrid", "hybrid_reranked"] = (
+        "semantic"
+    )
     retrieval_default_top_k: int = Field(default=8, ge=1, le=30)
     retrieval_max_top_k: int = Field(default=30, ge=1, le=30)
     retrieval_hnsw_ef_search: int = Field(default=80, ge=1, le=1000)
@@ -103,6 +106,16 @@ class Settings(BaseSettings):
     retrieval_max_question_length: int = Field(default=2000, ge=32, le=4000)
     retrieval_max_concurrent_queries: int = Field(default=2, ge=1, le=8)
     retrieval_embedding_timeout_seconds: int = Field(default=45, ge=1, le=90)
+    retrieval_semantic_candidate_k: int = Field(default=30, ge=1, le=50)
+    retrieval_lexical_candidate_k: int = Field(default=30, ge=1, le=50)
+    retrieval_fusion_candidate_k: int = Field(default=20, ge=1, le=50)
+    retrieval_rrf_k: int = Field(default=60, ge=1, le=1000)
+    reranker_batch_size: int = Field(default=4, ge=1, le=16)
+    reranker_max_candidates: int = Field(default=30, ge=1, le=50)
+    reranker_max_windows_per_candidate: int = Field(default=8, ge=1, le=32)
+    reranker_max_total_pairs: int = Field(default=80, ge=1, le=256)
+    reranker_timeout_seconds: int = Field(default=90, ge=1, le=240)
+    reranker_max_concurrent_requests: int = Field(default=1, ge=1, le=4)
     gemini_api_key: SecretStr | None = None
     gemini_model: str = Field(default="gemini-3.5-flash-lite", pattern=r"^gemini-[a-z0-9.-]+$")
     llm_max_output_tokens: int = Field(default=768, ge=128, le=4096)
@@ -167,6 +180,15 @@ class Settings(BaseSettings):
             raise ValueError("Embedding execution lease must exceed the hard task limit")
         if self.retrieval_default_top_k > self.retrieval_max_top_k:
             raise ValueError("The default Top-K exceeds the configured maximum")
+        if not (
+            self.retrieval_fusion_candidate_k
+            <= self.retrieval_semantic_candidate_k + self.retrieval_lexical_candidate_k
+            and self.retrieval_fusion_candidate_k
+            <= self.reranker_max_candidates
+            <= self.reranker_max_total_pairs
+            and self.reranker_batch_size <= self.reranker_max_total_pairs
+        ):
+            raise ValueError("Retrieval and reranking candidate limits are inconsistent")
         if self.llm_max_output_tokens + 1024 >= self.retrieval_context_token_budget:
             raise ValueError("The context budget must reserve space for prompt and model output")
         if self.document_parser_provider == "docling" and self.docling_artifacts_path is None:
