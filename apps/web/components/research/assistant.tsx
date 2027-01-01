@@ -177,7 +177,10 @@ function ConversationView({
   const [topK, setTopK] = useState("");
   const [pendingQuestion, setPendingQuestion] = useState("");
   const [status, setStatus] = useState("");
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<{
+    message: string;
+    runId?: string;
+  } | null>(null);
   const active = useRef<AbortController | null>(null);
   const base = `${path}/conversations/${id}` as const;
   const refresh = () => cache.invalidateQueries({ queryKey: root });
@@ -275,11 +278,11 @@ function ConversationView({
         (event, value) => {
           if (stages[event]) setStatus(stages[event]);
           if (event === "request_failed") {
-            setError(
-              new Error(
-                (value as { message?: string }).message ?? "Research failed.",
-              ),
-            );
+            const failure = value as { message?: string; run_id?: string };
+            setError({
+              message: failure.message ?? "Research failed.",
+              runId: failure.run_id,
+            });
           }
           if (event === "response_completed") setQuestion("");
         },
@@ -369,11 +372,14 @@ function ConversationView({
         </div>
       )}
       <Feedback error={rename.error ?? remove.error ?? unavailable} />
-      {error && (
-        <p role="alert" className="text-sm text-red-900">
-          {error.message}
-        </p>
-      )}
+      {error &&
+        !history.data?.items.some(
+          (turn) => turn.run_id === error.runId && turn.failure_message,
+        ) && (
+          <p role="alert" className="text-sm text-red-900">
+            {error.message}
+          </p>
+        )}
       {history.isPending && <p role="status">Loading messages…</p>}
       {history.data?.has_next && (
         <Button onClick={() => setPage(page + 1)}>Older messages</Button>

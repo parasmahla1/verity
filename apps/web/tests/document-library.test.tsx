@@ -543,6 +543,20 @@ describe("document chunk inspection", () => {
     return within(await screen.findByRole("dialog"));
   }
 
+  it("renders chunking and indexing for the same parsed version with distinct keys", async () => {
+    const errors = vi.spyOn(console, "error");
+    try {
+      serve("viewer", { strategies: [fixed, structured] });
+      open();
+      const dialog = await openDetails();
+      expect(await dialog.findByLabelText("Inspect chunks")).toBeTruthy();
+      expect(await dialog.findByText("Vector indexing")).toBeTruthy();
+      expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it("shows two strategies and paginates scoped text with tokens, pages and provenance", async () => {
     serve("viewer", { strategies: [fixed, structured] });
     const library = open();

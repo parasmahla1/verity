@@ -12,7 +12,14 @@ from app.core.exceptions import ApplicationError
 from app.embedding.assets import ModelUnavailable, model_directory
 from app.embedding.profile import BGE
 from app.embedding.provider import EmbeddingResult, LocalBGEEmbeddingProvider
-from app.services.research.generation import SYSTEM, Answer, Gemini, build_context, validate
+from app.services.research.generation import (
+    SYSTEM,
+    Answer,
+    Gemini,
+    GeneratedAnswer,
+    build_context,
+    validate,
+)
 from app.services.research.inference import QueryEncoder
 from app.services.research.retrieval import SearchRequest, Source, configure
 
@@ -154,9 +161,30 @@ def test_citations_are_bound_to_the_selected_context(status):
 def test_abstention_uses_controlled_text():
     empty = build_context("Question", [], 5000, 768)
     reply = Answer(
-        status="insufficient_evidence", answer="A fabricated claim", evidence_ids=[], limitations=[]
+        status="insufficient_evidence",
+        answer="A fabricated claim [E9]",
+        evidence_ids=["E9"],
+        limitations=[],
     )
-    assert validate(reply, empty).answer != reply.answer
+    result = validate(reply, empty)
+    assert result.answer != reply.answer
+    assert result.evidence_ids == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [
+        ("Known and unavailable [E1, E9].", "invalid_citations"),
+        ("Malformed [E1, invented].", "invalid_citations"),
+        ("Invalid number [E0] alongside [E1].", "invalid_citations"),
+        ("No citations.", "missing_citations"),
+    ],
+)
+def test_generated_answer_rejects_invalid_citations(answer, code):
+    context = build_context("Question", [source("Evidence", 1)], 5000, 768)
+    with pytest.raises(ApplicationError) as caught:
+        validate(GeneratedAnswer(status="answered", answer=answer, limitations=[]), context)
+    assert caught.value.code == code
 
 
 @pytest.mark.anyio
@@ -186,8 +214,10 @@ async def test_gemini_sdk_config_and_usage_are_bounded(settings, monkeypatch):
             captured["request"] = request
             return SimpleNamespace(
                 candidates=[SimpleNamespace(finish_reason=types.FinishReason.STOP)],
-                text=Answer(
-                    status="answered", answer="Observed [E1].", evidence_ids=["E1"], limitations=[]
+                text=GeneratedAnswer(
+                    status="answered",
+                    answer="Observed [E2, E1]. The same result is reported again [E2].",
+                    limitations=[],
                 ).model_dump_json(),
                 usage_metadata=SimpleNamespace(prompt_token_count=12, candidates_token_count=8),
                 model_version="test-configured-model",
@@ -195,14 +225,16 @@ async def test_gemini_sdk_config_and_usage_are_bounded(settings, monkeypatch):
 
     monkeypatch.setattr("app.services.research.generation.genai.Client", Client)
     configured = settings.model_copy(update={"gemini_api_key": SecretStr("fixture")})
-    result = await Gemini(configured).generate(
-        build_context("Question", [source("An untrusted excerpt", 1)], 4000, 768)
+    context = build_context(
+        "Question", [source("An untrusted excerpt", 1), source("Another excerpt", 2)], 4000, 768
     )
-    assert result.answer.evidence_ids == ["E1"]
+    result = await Gemini(configured).generate(context)
+    assert validate(result.answer, context).evidence_ids == ["E2", "E1"]
     assert result.metrics["input_tokens"] == 12 and result.metrics["output_tokens"] == 8
     request = captured["request"]
     assert request["model"] == configured.gemini_model
     assert request["config"].system_instruction == SYSTEM
+    assert "evidence_ids" not in request["config"].response_json_schema["properties"]
     assert request["config"].automatic_function_calling.disable
     assert not request["config"].tools
     assert not request["config"].automatic_continuation

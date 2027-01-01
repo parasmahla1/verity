@@ -118,7 +118,7 @@ export function ProcessingDetails({
       )}
       {parsed?.id && (
         <ChunkingPanel
-          key={parsed.id}
+          key={`chunking:${parsed.id}`}
           parsedId={parsed.id}
           documentId={document.id}
           workspaceId={workspaceId}
@@ -128,7 +128,7 @@ export function ProcessingDetails({
       )}
       {parsed?.id && (
         <IndexingPanel
-          key={parsed.id}
+          key={`indexing:${parsed.id}`}
           parsedId={parsed.id}
           documentId={document.id}
           workspaceId={workspaceId}

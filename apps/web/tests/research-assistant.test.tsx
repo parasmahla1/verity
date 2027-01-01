@@ -32,7 +32,9 @@ const first = "workspace-1";
 const second = "workspace-2";
 const thread = { id: "thread-1", title: "Lab notebook" };
 
-function setup(options: { empty?: boolean; forbidden?: boolean } = {}) {
+function setup(
+  options: { empty?: boolean; forbidden?: boolean; failure?: string } = {},
+) {
   let answered = false;
   const calls: string[] = [];
   workspaceApi.mockImplementation(
@@ -63,24 +65,27 @@ function setup(options: { empty?: boolean; forbidden?: boolean } = {}) {
                 {
                   run_id: "run-1",
                   request_id: "request-1",
-                  status: "completed",
+                  status: options.failure ? "failed" : "completed",
                   question: "How much?",
-                  answer: {
-                    text: "**Eighteen** [E1]. <img src=x onerror=alert(1)>",
-                    status: "answered",
-                    limitations: [],
-                    citations: [
-                      {
-                        evidence_id: "E1",
-                        document_name: "Research.pdf",
-                        page_start: 1,
-                        page_end: 2,
-                        section_path: ["Results"],
-                        mapping_quality: "approximate",
-                        text: "The basin lost 18 mL.",
+                  failure_message: options.failure,
+                  answer: options.failure
+                    ? null
+                    : {
+                        text: "**Eighteen** [E1]. <img src=x onerror=alert(1)>",
+                        status: "answered",
+                        limitations: [],
+                        citations: [
+                          {
+                            evidence_id: "E1",
+                            document_name: "Research.pdf",
+                            page_start: 1,
+                            page_end: 2,
+                            section_path: ["Results"],
+                            mapping_quality: "approximate",
+                            text: "The basin lost 18 mL.",
+                          },
+                        ],
                       },
-                    ],
-                  },
                 },
               ]
             : [],
@@ -122,7 +127,11 @@ function setup(options: { empty?: boolean; forbidden?: boolean } = {}) {
       resolve = done;
     });
     answered = true;
-    receive("response_completed", {});
+    if (options.failure) {
+      receive("request_failed", { run_id: "run-1", message: options.failure });
+    } else {
+      receive("response_completed", {});
+    }
   });
   const cache = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -268,6 +277,20 @@ it.each(["semantic", "lexical", "hybrid", "hybrid_reranked"])(
     );
   },
 );
+
+it("shows a saved research failure once", async () => {
+  const message = "The answer contained invalid source references.";
+  const app = setup({ failure: message });
+  fireEvent.click(await screen.findByRole("button", { name: thread.title }));
+  fireEvent.change(await screen.findByLabelText("Question"), {
+    target: { value: "How much?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Ask question" }));
+  await act(async () => app.finish());
+  const turn = await screen.findByRole("article");
+  expect(turn.textContent).toContain(message);
+  expect(screen.getAllByText(message)).toHaveLength(1);
+});
 
 it("reports provider failures and submits workspace scope by default", async () => {
   setup();
